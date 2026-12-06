@@ -69,7 +69,7 @@ Each side thread is backed by a temporary agent in the same workspace:
 - While a side chat is answering, the composer shows only Stop (when idle it shows only
   Send); pressing Enter still interrupts the current answer and starts a fresh turn with
   the new message (a toast confirms);
-- Assistant text uses the host Markdown renderer; the UI language follows the Paseo app language;
+- Assistant text uses the host Markdown renderer, falling back to plain streamed text when the host renderer is unavailable; the UI language follows the Paseo app language;
 - The panel shows a banner when a newer plugin version is available on GitHub main, including
   the required Paseo version (apply with `paseo plugin update paseo-bytheway` in a terminal).
 

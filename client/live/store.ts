@@ -295,11 +295,20 @@ export function useThreadStream(agentId: string | null): ThreadStreamControls {
                 if (!isStale()) dispatch({ type: "connection", status: "live" });
               });
               return;
+            case "rewind":
+              void load();
+              return;
             case "error":
               dispatch({ type: "error", error: String(e.event.error ?? "订阅异常") });
               void subscription?.release();
               subscription = null;
               scheduleRetry();
+              return;
+            case "turn_completed":
+            case "turn_failed":
+            case "turn_canceled":
+              dispatch({ type: "stream", payload: e as unknown as StreamPayload });
+              void load();
               return;
             default:
               dispatch({ type: "stream", payload: e as unknown as StreamPayload });

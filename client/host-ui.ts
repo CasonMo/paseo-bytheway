@@ -3,6 +3,7 @@ export {
   Modal,
   Icon,
   Markdown,
+  StreamedText,
   useToast,
   copyText,
   FlatList,

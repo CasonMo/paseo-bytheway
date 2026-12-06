@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { Component, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, Image, Text, View } from "react-native";
-import { copyText, Icon, Markdown, TextInput, useToast } from "../host-ui";
+import { copyText, Icon, Markdown, StreamedText, TextInput, useToast } from "../host-ui";
 import { useT, type UIStrings } from "../i18n";
 import { useMessageAttachments } from "../use-message-attachments";
 import { requestImagePreview } from "../image-preview";
@@ -64,6 +64,22 @@ function StatusDot({ color, size = 8 }: { color: string; size?: number }) {
 /* assistant / reasoning                                                 */
 /* ------------------------------------------------------------------ */
 
+class MarkdownBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch() {
+    this.props.onError();
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 export const AssistantItemView = memo(function AssistantItemView({
   item,
   theme,
@@ -73,11 +89,25 @@ export const AssistantItemView = memo(function AssistantItemView({
   theme: PluginTheme;
   compact: boolean;
 }) {
-  // Paseo 0.13 起宿主不再导出 useRevealedText；流式节流 + 宿主 Markdown
+  // 宿主 Markdown 在部分 0.19 面板里渲染为空；零高度或异常时降级 StreamedText。
   const throttled = useThrottledValue(item.text);
+  const [markdownHeight, setMarkdownHeight] = useState<number | null>(null);
+  const [markdownFailed, setMarkdownFailed] = useState(false);
+  const showFallback = markdownFailed || markdownHeight === null || markdownHeight === 0;
   return (
     <View style={{ alignSelf: "stretch" }}>
-      <Markdown>{throttled}</Markdown>
+      {showFallback ? (
+        <StreamedText
+          text={throttled}
+          phase={item.phase}
+          style={{ color: theme.colors.foreground }}
+        />
+      ) : null}
+      <View onLayout={(event) => setMarkdownHeight(event.nativeEvent.layout.height)}>
+        <MarkdownBoundary onError={() => setMarkdownFailed(true)}>
+          <Markdown>{throttled}</Markdown>
+        </MarkdownBoundary>
+      </View>
       {item.phase === "streaming" ? (
         <Text style={{ color: theme.colors.accent, fontSize: 12, marginTop: 2 }}>▍</Text>
       ) : null}

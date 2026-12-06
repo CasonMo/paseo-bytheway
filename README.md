@@ -22,7 +22,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 - **模型配置记忆**：默认开启。按 `provider/model` 记住用户实际使用过的 Mode、思考档和 Features；下次选到同一模型自动恢复，不同模型互不影响。可在设置中关闭。以「发送/重建成功后实际生效的值」为准，选择「跟随主会话」不会套用模型记忆。
 - **Provider 原生控制**：不再用 Chat/Build 归组，而是动态读取 Paseo 的 modes、thinkingOptions 和 features。Codex、Claude、OpenCode、Pi、Qoder 等 provider 返回什么，侧聊就显示什么；没有对应能力的 provider 自动隐藏控件。
 - **思考模式**：输入区「思考」按钮默认跟随主会话；同模型时继承主会话当前思考档，换模型时使用目标模型默认档。已有线程原地切换，subagent ID 不变。
-- **体验**：AI 线程标题（可配置标题模型）、手动重命名、线程标签 ✕ 一键关闭归档、线程列表一键复制 Agent ID、状态圆点、Tab 线程切换、会话顶部显示最初提问，智能贴底滚动（跟随流式输出；上翻即停，滚回底部附近或点「回到底部」恢复）、底部「提 Issue / 提功能」直达 GitHub、界面语言跟随 Paseo App、宿主 Markdown 正文、更新横幅；桌面端输入框 Enter 发送、Shift+Enter 换行（与 Paseo 主输入框一致）。
+- **体验**：AI 线程标题（可配置标题模型）、手动重命名、线程标签 ✕ 一键关闭归档、线程列表一键复制 Agent ID、状态圆点、Tab 线程切换、会话顶部显示最初提问，智能贴底滚动（跟随流式输出；上翻即停，滚回底部附近或点「回到底部」恢复）、底部「提 Issue / 提功能」直达 GitHub、界面语言跟随 Paseo App、宿主 Markdown 正文（宿主不可用时自动降级为纯文本，保证回复可见）、更新横幅；桌面端输入框 Enter 发送、Shift+Enter 换行（与 Paseo 主输入框一致）。
 
 ## 命令
 
