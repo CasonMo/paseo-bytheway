@@ -84,6 +84,9 @@ Settings → Plugins → ByTheWay 侧聊:
   and Features for each model
 - New threads can pick any provider; existing threads switch models in place within their own provider only
 - First-turn snapshot depth, action digest, context fallback
+- Chat display (Full / Collapse tool calls / Collapse turns, default Collapse turns):
+  non-full modes fold consecutive tool calls in the same turn into one summary row that
+  expands to individual calls; set the same value manually in Paseo's Chat display
 - Attach side agents to the main session as children
 - AI thread titles and the title-generation model
 - Permission policy (follow the main session / ask + auto-deny timeout / auto-allow read-only / deny all)

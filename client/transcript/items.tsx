@@ -9,7 +9,6 @@ import type {
   AssistantItem,
   CompactionItem,
   ErrorItem,
-  LiveItem,
   NoticeItem,
   PendingPermission,
   ReasoningItem,
@@ -18,6 +17,7 @@ import type {
   TurnInfo,
   UserItem,
 } from "../live/types";
+import { summarizeToolGroup, type ToolGroupItem, type TranscriptItem } from "./tool-groups";
 
 /* ------------------------------------------------------------------ */
 /* 工具函数                                                             */
@@ -321,6 +321,67 @@ export const ToolItemView = memo(function ToolItemView({
           <Text selectable style={{ color: theme.colors.statusDanger, fontSize: 11 }}>
             {typeof item.error === "string" ? item.error : JSON.stringify(item.error)}
           </Text>
+        </View>
+      ) : null}
+    </View>
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/* tool group                                                           */
+/* ------------------------------------------------------------------ */
+
+export const ToolGroupItemView = memo(function ToolGroupItemView({
+  item,
+  theme,
+  compact,
+}: {
+  item: ToolGroupItem;
+  theme: PluginTheme;
+  compact: boolean;
+}) {
+  const t = useT();
+  const [expanded, setExpanded] = useState(false);
+  const summary = t.toolGroupSummary(summarizeToolGroup(item.items));
+  const running = item.items.some((tool) => tool.status === "running");
+  const failed = item.items.some((tool) => tool.status === "failed");
+
+  return (
+    <View>
+      <View style={{ borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, overflow: "hidden" }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={() => setExpanded((value) => !value)}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 6 }}
+        >
+          <Icon name="Wrench" size={13} color={theme.colors.foregroundMuted} />
+          <Text
+            numberOfLines={1}
+            style={{
+              color: theme.colors.foregroundMuted,
+              opacity: 0.8,
+              fontSize: compact ? 11.5 : 12,
+              flex: 1,
+            }}
+          >
+            {summary}
+          </Text>
+          {running ? <StatusDot color={theme.colors.accent} size={6} /> : null}
+          {failed ? <Text style={{ color: theme.colors.statusDanger, fontSize: 10 }}>{t.toolFailed}</Text> : null}
+          <Icon
+            name={expanded ? "ChevronDown" : "ChevronRight"}
+            size={12}
+            color={theme.colors.foregroundMuted}
+          />
+        </Pressable>
+      </View>
+
+      {expanded ? (
+        <View style={{ marginTop: 6, marginLeft: 10, gap: 6 }}>
+          {item.items.map((tool) => (
+            <ToolItemView key={tool.key} item={tool} theme={theme} compact={compact} />
+          ))}
         </View>
       ) : null}
     </View>
@@ -938,7 +999,7 @@ export function LiveItemView({
   compact,
   threadId = null,
 }: {
-  item: LiveItem;
+  item: TranscriptItem;
   theme: PluginTheme;
   compact: boolean;
   threadId?: string | null;
@@ -948,6 +1009,8 @@ export function LiveItemView({
       return <AssistantItemView item={item} theme={theme} compact={compact} />;
     case "reasoning":
       return <ReasoningItemView item={item} theme={theme} compact={compact} />;
+    case "toolGroup":
+      return <ToolGroupItemView item={item} theme={theme} compact={compact} />;
     case "tool":
       return <ToolItemView item={item} theme={theme} compact={compact} />;
     case "todo":

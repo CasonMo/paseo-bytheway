@@ -1,16 +1,22 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
+export const CHAT_DISPLAYS = ["full", "collapseToolCalls", "collapseTurns"] as const;
+export type ChatDisplay = (typeof CHAT_DISPLAYS)[number];
+
 /** 内置快捷预设：每行「标题::提示词」。 */
 export const sidekickSettings = defineSettings({
   id: "bytheway-settings",
   scope: "host",
-  version: 4,
+  version: 5,
   schema: z.object({
     // 新线程默认模型；Mode/Thinking/Features 跟随主会话或 provider 默认。
     defaultModel: z.string().default("follow"),
     // 按 provider/model 记住用户实际使用过的 Mode、思考档与 Features。
     rememberModelConfig: z.boolean().default(true),
+
+    // 镜像 Paseo「聊天显示」；非 full 时折叠连续工具调用。
+    chatDisplay: z.enum(CHAT_DISPLAYS).default("collapseTurns"),
 
     // 上下文
     snapshotDepth: z.number().int().min(0).max(50).default(6),
@@ -43,6 +49,9 @@ export const sidekickSettings = defineSettings({
       }
       if (fromVersion < 4 && next.rememberModelConfig === undefined) {
         next = { ...next, rememberModelConfig: true };
+      }
+      if (fromVersion < 5 && next.chatDisplay === undefined) {
+        next = { ...next, chatDisplay: "collapseTurns" };
       }
       return next;
     }

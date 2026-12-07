@@ -67,6 +67,7 @@ import { SubagentPill } from "./subagents/SubagentPill";
 import type { SubagentRow } from "./subagents/model";
 import { useSidekickSubagents } from "./subagents/use-subagents";
 import { LiveItemView, PermissionBanner, TurnStatusLine } from "./transcript/items";
+import { groupToolCalls } from "./transcript/tool-groups";
 
 /** 反馈入口：GitHub 新建 issue（提问题 / 提功能）。 */
 const FEEDBACK_URL = "https://github.com/CasonMo/paseo-bytheway/issues/new";
@@ -138,6 +139,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
 
   const settingsState = useSettings(sidekickSettings);
   const experimentalCancel = settingsState.status === "ready" ? settingsState.values.experimentalCancel : true;
+  const chatDisplay =
+    settingsState.status === "ready" ? settingsState.values.chatDisplay : "collapseTurns";
   const rememberModelConfig =
     settingsState.status === "ready" ? settingsState.values.rememberModelConfig : true;
   const locale = useLocale();
@@ -475,7 +478,10 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     [],
   );
 
-  const items = stream.state.items;
+  const items = useMemo(
+    () => groupToolCalls(stream.state.items, chatDisplay),
+    [stream.state.items, chatDisplay],
+  );
 
   // 切换线程：重置为贴底
   useEffect(() => {

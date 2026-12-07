@@ -9,7 +9,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { messages } from "./messages";
-import { sidekickSettings, type SidekickSettings } from "../shared/settings";
+import { CHAT_DISPLAYS, sidekickSettings, type SidekickSettings } from "../shared/settings";
 import { PLUGIN_VERSION } from "../shared/meta";
 
 type FieldKey = keyof SidekickSettings;
@@ -116,6 +116,26 @@ export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           hint={t("set.rememberModelConfigHint")}
           value={values.rememberModelConfig}
           onValueChange={(value) => save({ rememberModelConfig: value })}
+        />
+      </SettingsSection>
+
+      <SettingsSection title={t("set.display")}>
+        <SettingsSelect
+          label={t("set.chatDisplay")}
+          hint={t("set.chatDisplayHint")}
+          value={values.chatDisplay}
+          options={CHAT_DISPLAYS.map((value) => ({
+            value,
+            label:
+              value === "full"
+                ? t("set.chatDisplayFull")
+                : value === "collapseToolCalls"
+                  ? t("set.chatDisplayCollapseTools")
+                  : t("set.chatDisplayCollapseTurns"),
+          }))}
+          onValueChange={(value) =>
+            save({ chatDisplay: value as SidekickSettings["chatDisplay"] })
+          }
         />
       </SettingsSection>
 
