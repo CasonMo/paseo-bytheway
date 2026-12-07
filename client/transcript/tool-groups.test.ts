@@ -15,6 +15,18 @@ function tool(callId: string, detail: Record<string, unknown> = { type: "shell" 
   };
 }
 
+function user(id: string): LiveItem {
+  return { kind: "user", key: id, text: id };
+}
+
+function reasoning(id: string, turnId = "t1"): LiveItem {
+  return { kind: "reasoning", key: id, text: id, phase: "complete", turnId };
+}
+
+function assistant(id: string, turnId = "t1"): LiveItem {
+  return { kind: "assistant", key: id, text: id, phase: "complete", turnId };
+}
+
 describe("groupToolCalls", () => {
   it("leaves full display unchanged", () => {
     const items = [tool("a"), tool("b")];
@@ -67,6 +79,66 @@ describe("groupToolCalls", () => {
     ];
     const grouped = groupToolCalls(items, "collapseToolCalls");
     expect(grouped.map((item) => item.kind)).toEqual(["toolGroup", "tool", "toolGroup"]);
+  });
+
+  it("folds a completed turn into one summary while keeping the final reply", () => {
+    const items: LiveItem[] = [
+      user("u1"),
+      reasoning("think1"),
+      tool("a"),
+      tool("b"),
+      reasoning("think2"),
+      assistant("reply"),
+    ];
+    const grouped = groupToolCalls(items, "collapseTurns");
+    expect(grouped.map((item) => item.kind)).toEqual(["user", "turnGroup", "assistant"]);
+    expect(grouped[1]).toMatchObject({
+      kind: "turnGroup",
+      key: "turn:u1",
+      reasoningCount: 2,
+      toolItems: [items[2], items[3]],
+    });
+  });
+
+  it("keeps the latest running turn unfolded", () => {
+    const items: LiveItem[] = [user("u1"), reasoning("think1"), tool("a"), assistant("reply")];
+    expect(
+      groupToolCalls(items, "collapseTurns", {
+        activeTurnId: "t1",
+        keepLastTurnOpen: true,
+      }),
+    ).toEqual(items);
+  });
+
+  it("folds earlier turns while the latest turn is running", () => {
+    const items: LiveItem[] = [
+      user("u1"),
+      reasoning("think1"),
+      tool("a"),
+      assistant("reply1"),
+      user("u2"),
+      tool("b", { type: "shell" }, "t2"),
+    ];
+    const grouped = groupToolCalls(items, "collapseTurns", {
+      activeTurnId: "t2",
+      keepLastTurnOpen: true,
+    });
+    expect(grouped.map((item) => item.kind)).toEqual([
+      "user",
+      "turnGroup",
+      "assistant",
+      "user",
+      "tool",
+    ]);
+  });
+
+  it("folds a completed turn while the next turn has not produced rows yet", () => {
+    const items: LiveItem[] = [user("u1"), reasoning("think1"), tool("a"), assistant("reply")];
+    const grouped = groupToolCalls(items, "collapseTurns", {
+      activeTurnId: "t2",
+      keepLastTurnOpen: true,
+    });
+    expect(grouped.map((item) => item.kind)).toEqual(["user", "turnGroup", "assistant"]);
   });
 });
 

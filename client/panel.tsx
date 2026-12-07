@@ -479,8 +479,12 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   );
 
   const items = useMemo(
-    () => groupToolCalls(stream.state.items, chatDisplay),
-    [stream.state.items, chatDisplay],
+    () =>
+      groupToolCalls(stream.state.items, chatDisplay, {
+        activeTurnId: turn.status === "running" ? turn.turnId : null,
+        keepLastTurnOpen: turn.status === "running",
+      }),
+    [stream.state.items, chatDisplay, turn.status, turn.turnId],
   );
 
   // 切换线程：重置为贴底

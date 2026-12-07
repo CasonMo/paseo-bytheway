@@ -130,6 +130,7 @@
   "toolCompleted": "完成",
   "toolFailed": "失败",
   "toolCanceled": "取消",
+  "turnGroupWork": "本轮工作",
   "toolGroupEditedFiles_one": "编辑了 {{count}} 个文件",
   "toolGroupEditedFiles_other": "编辑了 {{count}} 个文件",
   "toolGroupCommands_one": "运行了 {{count}} 个命令",

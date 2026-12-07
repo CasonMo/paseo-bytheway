@@ -17,7 +17,7 @@ import type {
   TurnInfo,
   UserItem,
 } from "../live/types";
-import { summarizeToolGroup, type ToolGroupItem, type TranscriptItem } from "./tool-groups";
+import { summarizeToolGroup, type ToolGroupItem, type TranscriptItem, type TurnGroupItem } from "./tool-groups";
 
 /* ------------------------------------------------------------------ */
 /* 工具函数                                                             */
@@ -996,6 +996,77 @@ export function PermissionBanner({
 /* 统一分发                                                             */
 /* ------------------------------------------------------------------ */
 
+export const TurnGroupItemView = memo(function TurnGroupItemView({
+  item,
+  theme,
+  compact,
+}: {
+  item: TurnGroupItem;
+  theme: PluginTheme;
+  compact: boolean;
+}) {
+  const t = useT();
+  const [expanded, setExpanded] = useState(false);
+  const toolSummary =
+    item.toolItems.length > 0 ? t.toolGroupSummary(summarizeToolGroup(item.toolItems)) : "";
+  const detail = [
+    item.reasoningCount > 0 ? `${t.reasoning} ${item.reasoningCount}` : null,
+    toolSummary || null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <View>
+      <View style={{ borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, overflow: "hidden" }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          onPress={() => setExpanded((value) => !value)}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 6 }}
+        >
+          <Icon name="Layers" size={13} color={theme.colors.accent} />
+          <Text
+            numberOfLines={1}
+            style={{
+              color: theme.colors.foregroundMuted,
+              opacity: 0.9,
+              fontSize: compact ? 11.5 : 12,
+              flex: 1,
+            }}
+          >
+            {detail || t.turnGroupWork}
+          </Text>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 10 }}>
+            {expanded ? t.collapse : t.expand}
+          </Text>
+          <Icon
+            name={expanded ? "ChevronDown" : "ChevronRight"}
+            size={12}
+            color={theme.colors.foregroundMuted}
+          />
+        </Pressable>
+        {expanded ? (
+          <View style={{ paddingHorizontal: 8, paddingBottom: 8, gap: 6 }}>
+            {item.items.map((child) => (
+              <LiveItemView key={child.key} item={child} theme={theme} compact={compact} />
+            ))}
+          </View>
+        ) : null}
+      </View>
+      <View
+        style={{
+          height: 1,
+          marginTop: 8,
+          marginHorizontal: 6,
+          backgroundColor: theme.colors.border,
+          opacity: 0.65,
+        }}
+      />
+    </View>
+  );
+});
+
 export function LiveItemView({
   item,
   theme,
@@ -1014,6 +1085,8 @@ export function LiveItemView({
       return <ReasoningItemView item={item} theme={theme} compact={compact} />;
     case "toolGroup":
       return <ToolGroupItemView item={item} theme={theme} compact={compact} />;
+    case "turnGroup":
+      return <TurnGroupItemView item={item} theme={theme} compact={compact} />;
     case "tool":
       return <ToolItemView item={item} theme={theme} compact={compact} />;
     case "todo":

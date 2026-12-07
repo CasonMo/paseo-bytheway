@@ -149,6 +149,7 @@ export interface UIStrings {
   toolCompleted: string;
   toolFailed: string;
   toolCanceled: string;
+  turnGroupWork: string;
   toolGroupSummary: (counts: ToolGroupCounts) => string;
   backgroundTasks: (count: number) => string;
   sideChatComposerAction: string;
@@ -308,6 +309,7 @@ export function useT(): UIStrings {
       toolCompleted: t("toolCompleted"),
       toolFailed: t("toolFailed"),
       toolCanceled: t("toolCanceled"),
+      turnGroupWork: t("turnGroupWork"),
       toolGroupSummary: (counts) => {
         const parts: string[] = [];
         if (counts.editedFiles > 0) {

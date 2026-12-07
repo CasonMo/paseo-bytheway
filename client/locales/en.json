@@ -130,6 +130,7 @@
   "toolCompleted": "Done",
   "toolFailed": "Failed",
   "toolCanceled": "Canceled",
+  "turnGroupWork": "Turn work",
   "toolGroupEditedFiles_one": "edited {{count}} file",
   "toolGroupEditedFiles_other": "edited {{count}} files",
   "toolGroupCommands_one": "ran {{count}} command",
