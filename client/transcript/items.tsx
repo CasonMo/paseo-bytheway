@@ -654,6 +654,7 @@ interface QuestionLike {
   options?: { label: string; description?: string }[];
   multiSelect?: boolean;
   allowOther?: boolean;
+  isOther?: boolean;
 }
 
 function readQuestions(input: unknown): QuestionLike[] {
@@ -734,6 +735,8 @@ function QuestionForm({
   };
 
   if (!q) return null;
+
+  const showOther = q.allowOther === true || q.isOther === true || (q.options?.length ?? 0) === 0;
 
   const navButton = (label: string, onPress: () => void, primary: boolean, disabled: boolean) => (
     <Pressable
@@ -823,7 +826,7 @@ function QuestionForm({
             </Pressable>
           );
         })}
-        {q.allowOther ? (
+        {showOther ? (
           <TextInput
             style={{
               borderRadius: 7,

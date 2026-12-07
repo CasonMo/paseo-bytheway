@@ -121,7 +121,8 @@ clients, the composer lifts above the on-screen keyboard while it is open.
   behaviour matches the main session by default. Tool permission requests from side
   agents appear inline in the panel for approval or denial; question-type requests render
   as a step-by-step form (one question per screen, single-select advances automatically,
-  all answers submitted once at the last step). By default the plugin leaves permission
+  all answers submitted once at the last step; when the provider allows a free-form
+  answer, an "Other…" field is shown). By default the plugin leaves permission
   handling to Paseo itself ("follow"), so side agents behave like the main session;
   optional plugin policies can auto-allow read-only requests, deny all, or auto-deny
   unanswered requests after the configured tiered timeout;
