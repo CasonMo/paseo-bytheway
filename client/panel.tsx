@@ -1523,7 +1523,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         position: "absolute" as const,
         left: compact ? 10 : 12,
         bottom: "100%" as const,
-        marginBottom: 6,
+        marginBottom: 14,
         zIndex: 60,
         flexDirection: "row" as const,
         alignItems: "center" as const,
