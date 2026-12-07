@@ -50,7 +50,7 @@ export function OverlaySheet({
       />
       <View
         style={{
-          backgroundColor: theme.colors.surface1,
+          backgroundColor: theme.colors.surface0,
           borderTopLeftRadius: 14,
           borderTopRightRadius: 14,
           borderWidth: 1,

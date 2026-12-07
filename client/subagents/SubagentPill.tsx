@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Icon, ScrollView, useToast } from "../host-ui";
 import { useT, type UIStrings } from "../i18n";
+import { TooltipIconButton } from "../tooltip-icon-button";
 import type { SubagentBucket, SubagentRow, SubagentSummary } from "./model";
 
 export interface SubagentPillProps {
@@ -173,10 +174,15 @@ export function SubagentPill({
           gap: 6,
           borderWidth: 1,
           borderColor: open ? theme.colors.accent : theme.colors.border,
-          backgroundColor: open ? theme.colors.surface2 : theme.colors.surface1,
+          backgroundColor: theme.colors.surface0,
           borderRadius: 999,
           paddingHorizontal: 10,
-          paddingVertical: 4,
+          paddingVertical: 6,
+          shadowColor: "#000",
+          shadowOpacity: 0.18,
+          shadowRadius: 8,
+          shadowOffset: { width: 0, height: 3 },
+          elevation: 5,
         }}
       >
         {summary.running > 0 ? (
@@ -193,14 +199,14 @@ export function SubagentPill({
           numberOfLines={1}
           style={{
             color: open ? theme.colors.foreground : theme.colors.foregroundMuted,
-            fontSize: compact ? 10.5 : 11,
+            fontSize: compact ? 11 : 11.5,
           }}
         >
           {label}
         </Text>
         <Icon
           name={open ? "ChevronDown" : "ChevronUp"}
-          size={11}
+          size={12}
           color={theme.colors.foregroundMuted}
         />
       </Pressable>
@@ -219,7 +225,7 @@ export function SubagentPill({
             borderWidth: 1,
             borderColor: theme.colors.border,
             borderRadius: 10,
-            backgroundColor: theme.colors.surface1,
+            backgroundColor: theme.colors.surface0,
             padding: 5,
             shadowColor: "#000",
             shadowOpacity: 0.18,
@@ -236,54 +242,66 @@ export function SubagentPill({
               paddingVertical: 5,
             }}
           >
-            <Text style={{ color: theme.colors.foreground, fontSize: 11.5, fontWeight: "600", flex: 1 }}>
+            <Text style={{ color: theme.colors.foreground, fontSize: 12, fontWeight: "600", flex: 1 }}>
               {t.subagentsTitle}
             </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={t.close} onPress={() => setOpen(false)}>
-              <Icon name="X" size={12} color={theme.colors.foregroundMuted} />
-            </Pressable>
+            <TooltipIconButton
+              theme={theme}
+              label={t.close}
+              icon="X"
+              iconSize={12}
+              iconColor={theme.colors.foregroundMuted}
+              style={{ padding: 2 }}
+              align="right"
+              onPress={() => setOpen(false)}
+            />
           </View>
 
-          {finishedCount > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={archivingFinished}
-              onPress={() => void archiveFinished()}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 7,
-                borderRadius: 7,
-                paddingHorizontal: 7,
-                paddingVertical: 7,
-                backgroundColor: theme.colors.surface2,
-                opacity: archivingFinished ? 0.6 : 1,
-              }}
-            >
-              <Icon name="Archive" size={13} color={theme.colors.foregroundMuted} />
-              <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 11.5, flex: 1 }}>
-                {archivingFinished ? t.subagentsArchiveFinishedBusy : t.subagentsArchiveFinished}
-              </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: archivingFinished || finishedCount === 0 }}
+            disabled={archivingFinished || finishedCount === 0}
+            onPress={() => void archiveFinished()}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 7,
+              borderRadius: 7,
+              paddingHorizontal: 7,
+              paddingVertical: 7,
+              backgroundColor: theme.colors.surface0,
+              opacity: finishedCount === 0 ? 0.45 : archivingFinished ? 0.6 : 1,
+            }}
+          >
+            <Icon name="Archive" size={13} color={theme.colors.foregroundMuted} />
+            <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12, flex: 1 }}>
+              {finishedCount === 0
+                ? t.subagentsNothingToArchive
+                : archivingFinished
+                  ? t.subagentsArchiveFinishedBusy
+                  : t.subagentsArchiveFinished}
+            </Text>
+            {finishedCount > 0 ? (
               <Text style={{ color: theme.colors.foregroundMuted, fontSize: 10 }}>
                 {finishedCount}
               </Text>
-            </Pressable>
-          ) : null}
+            ) : null}
+          </Pressable>
 
           {confirmRow ? (
             <View
               style={{
                 gap: 7,
-                borderTopWidth: finishedCount > 0 ? 1 : 0,
+                borderTopWidth: 1,
                 borderTopColor: theme.colors.border,
-                marginTop: finishedCount > 0 ? 5 : 0,
+                marginTop: 5,
                 paddingHorizontal: 7,
                 paddingVertical: 7,
-                backgroundColor: theme.colors.surface2,
+                backgroundColor: theme.colors.surface0,
                 borderRadius: 7,
               }}
             >
-              <Text style={{ color: theme.colors.foreground, fontSize: 11.5, lineHeight: 16 }}>
+              <Text style={{ color: theme.colors.foreground, fontSize: 12, lineHeight: 17 }}>
                 {t.subagentsArchiveRunningConfirm}
               </Text>
               <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 12 }}>
@@ -309,9 +327,9 @@ export function SubagentPill({
 
           <View
             style={{
-              height: finishedCount > 0 || confirmRow ? 1 : 0,
+              height: 1,
               backgroundColor: theme.colors.border,
-              marginVertical: finishedCount > 0 || confirmRow ? 4 : 0,
+              marginVertical: 4,
             }}
           />
 
@@ -360,7 +378,7 @@ export function SubagentPill({
                     <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
                       <Text
                         numberOfLines={1}
-                        style={{ color: theme.colors.foreground, fontSize: compact ? 11.5 : 12 }}
+                        style={{ color: theme.colors.foreground, fontSize: compact ? 12 : 12.5 }}
                       >
                         {row.title}
                       </Text>
@@ -378,26 +396,28 @@ export function SubagentPill({
 
                   {row.kind === "paseo" ? (
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${t.subagentsDetach} ${row.title}`}
+                      <TooltipIconButton
+                        theme={theme}
+                        label={`${t.subagentsDetach} ${row.title}`}
+                        icon="Unlink"
+                        iconSize={12}
+                        iconColor={theme.colors.foregroundMuted}
+                        style={{ padding: 4 }}
+                        align="right"
                         disabled={actionsDisabled}
-                        hitSlop={4}
                         onPress={() => void detach(row)}
+                      />
+                      <TooltipIconButton
+                        theme={theme}
+                        label={`${t.subagentsArchive} ${row.title}`}
+                        icon="Archive"
+                        iconSize={12}
+                        iconColor={theme.colors.foregroundMuted}
                         style={{ padding: 4 }}
-                      >
-                        <Icon name="Unlink" size={12} color={theme.colors.foregroundMuted} />
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${t.subagentsArchive} ${row.title}`}
+                        align="right"
                         disabled={actionsDisabled}
-                        hitSlop={4}
                         onPress={() => requestArchive(row)}
-                        style={{ padding: 4 }}
-                      >
-                        <Icon name="Archive" size={12} color={theme.colors.foregroundMuted} />
-                      </Pressable>
+                      />
                     </View>
                   ) : (
                     <Icon name="ChevronRight" size={12} color={theme.colors.foregroundMuted} />
@@ -406,6 +426,19 @@ export function SubagentPill({
               );
             })}
           </ScrollView>
+          {rows.some((row) => row.kind === "provider") ? (
+            <Text
+              style={{
+                color: theme.colors.foregroundMuted,
+                fontSize: 10.5,
+                lineHeight: 15,
+                paddingHorizontal: 7,
+                paddingTop: 6,
+              }}
+            >
+              {t.subagentsProviderHint}
+            </Text>
+          ) : null}
         </View>
       ) : null}
     </View>

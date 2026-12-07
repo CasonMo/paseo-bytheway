@@ -34,6 +34,7 @@ import {
   type ProviderModeLike,
 } from "../shared/controls";
 import { copyText, FlatList, Icon, openExternalUrl, ScrollView, TextInput, useToast } from "./host-ui";
+import { TooltipIconButton } from "./tooltip-icon-button";
 import {
   AttachmentError,
   attachmentsSupported,
@@ -66,7 +67,7 @@ import { useThreadStream } from "./live/store";
 import { SubagentPill } from "./subagents/SubagentPill";
 import type { SubagentRow } from "./subagents/model";
 import { useSidekickSubagents } from "./subagents/use-subagents";
-import { LiveItemView, PermissionBanner, TurnStatusLine } from "./transcript/items";
+import { AssistantMessageFooter, LiveItemView, PermissionBanner, TurnStatusLine } from "./transcript/items";
 import { groupToolCalls } from "./transcript/tool-groups";
 
 /** 反馈入口：GitHub 新建 issue（提问题 / 提功能）。 */
@@ -225,9 +226,12 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const [selectedId, setSelectedId] = useState<string | null | undefined>(undefined);
   const newThreadIntentRef = useRef(0);
   const [threadModalOpen, setThreadModalOpen] = useState(false);
+  const [headerWidth, setHeaderWidth] = useState(0);
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState<ImagePreviewRequest | null>(null);
   useEffect(() => onImagePreviewRequest(setPreviewImage), []);
   const [threadQuery, setThreadQuery] = useState("");
+  const [threadMenuId, setThreadMenuId] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<ThreadView | null>(null);
   const [renameText, setRenameText] = useState("");
 
@@ -408,6 +412,18 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     [navigation, selected, t, toast],
   );
 
+  const openFeedback = useCallback(() => {
+    void openExternalUrl(FEEDBACK_URL).catch(() => {
+      toast.error(t.linkOpenFailed);
+    });
+  }, [t, toast]);
+
+  const openPluginSettings = useCallback(() => {
+    if (!openSidekickSettings()) {
+      toast.show(t.settingsFallbackHint, { variant: "info" });
+    }
+  }, [t, toast]);
+
   // turn 结束后刷新一次，让状态圆点尽快更新
   useEffect(() => {
     if (turn.status === "completed" || turn.status === "failed" || turn.status === "canceled") {
@@ -486,6 +502,15 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       }),
     [stream.state.items, chatDisplay, turn.status, turn.turnId],
   );
+  const finalAssistantKeys = useMemo(() => {
+    const byTurn = new Map<string, string>();
+    for (const item of stream.state.items) {
+      if (item.kind === "assistant" && item.turnId && item.phase === "complete") {
+        byTurn.set(item.turnId, item.key);
+      }
+    }
+    return byTurn;
+  }, [stream.state.items]);
 
   // 切换线程：重置为贴底
   useEffect(() => {
@@ -516,6 +541,18 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   /* ---------------- 输入区状态 ---------------- */
 
   const [input, setInput] = useState("");
+  const composerRows = Math.min(
+    8,
+    Math.max(
+      1,
+      input
+        .split("\n")
+        .reduce(
+          (count, line) => count + Math.max(1, Math.ceil(line.length / (compact ? 24 : 40))),
+          0,
+        ),
+    ),
+  );
   const [modelOverride, setModelOverride] = useState<string | null>(null);
   const [thinkingChoice, setThinkingChoice] = useState<ThinkingChoice>({ mode: "follow" });
   const [thinkingModalOpen, setThinkingModalOpen] = useState(false);
@@ -534,6 +571,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   >([]);
   const [pickerProvider, setPickerProvider] = useState<string | null>(null);
   const [modelModalOpen, setModelModalOpen] = useState(false);
+  const [runSettingsOpen, setRunSettingsOpen] = useState(false);
+  const [composerRowWidth, setComposerRowWidth] = useState(0);
   const [modelQuery, setModelQuery] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -1246,60 +1285,120 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       root: { flex: 1, backgroundColor: theme.colors.surface0 },
       header: {
         paddingHorizontal: compact ? 12 : 14,
-        paddingVertical: 6,
-        gap: 6,
+        paddingVertical: 8,
+        gap: 8,
         borderBottomWidth: 1,
         borderBottomColor: theme.colors.border,
       },
       headerRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
-      title: { color: theme.colors.foreground, fontSize: compact ? 12.5 : 13, fontWeight: "600" as const },
-      muted: { color: theme.colors.foregroundMuted, fontSize: compact ? 10.5 : 11 },
+      headerMenu: {
+        position: "absolute" as const,
+        top: 36,
+        right: 0,
+        zIndex: 200,
+        minWidth: 180,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface0,
+        padding: 4,
+        gap: 2,
+        shadowColor: "#000",
+        shadowOpacity: 0.2,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+        elevation: 8,
+      },
+      headerMenuItem: {
+        flexDirection: "row" as const,
+        alignItems: "center" as const,
+        gap: 8,
+        borderRadius: 6,
+        paddingHorizontal: 8,
+        paddingVertical: 8,
+      },
+      headerMenuItemText: {
+        color: theme.colors.foreground,
+        fontSize: 12,
+      },
+      muted: { color: theme.colors.foregroundMuted, fontSize: compact ? 11 : 11.5 },
       tab: {
         flexDirection: "row" as const,
         alignItems: "center" as const,
         gap: 4,
-        borderRadius: 7,
+        minHeight: compact ? 28 : 30,
+        borderRadius: 8,
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: theme.colors.surface1,
-        paddingHorizontal: 8,
-        paddingVertical: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
         flexShrink: 1,
       },
       iconButton: {
-        borderRadius: 7,
+        minWidth: compact ? 30 : 32,
+        minHeight: compact ? 30 : 32,
+        borderRadius: 8,
         borderWidth: 1,
         borderColor: theme.colors.border,
         paddingHorizontal: 7,
-        paddingVertical: 4,
+        paddingVertical: 6,
         alignItems: "center" as const,
         justifyContent: "center" as const,
       },
       transcript: { flex: 1 },
       transcriptContent: {
         paddingHorizontal: compact ? 12 : 16,
-        paddingVertical: 10,
-        gap: compact ? 8 : 10,
+        paddingVertical: 8,
+        gap: compact ? 6 : 8,
       },
       composer: {
-        borderTopWidth: 1,
-        borderTopColor: theme.colors.border,
         paddingHorizontal: compact ? 12 : 14,
         paddingVertical: 8,
         gap: 6,
         backgroundColor: theme.colors.surface0,
       },
       input: {
-        minHeight: 36,
+        minHeight: 40,
         maxHeight: 140,
         borderRadius: 9,
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: theme.colors.surface1,
         color: theme.colors.foreground,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        fontSize: compact ? 13 : 13.5,
+      },
+      composerInputWrap: {
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        borderRadius: 10,
+        backgroundColor: theme.colors.surface1,
         paddingHorizontal: 10,
-        paddingVertical: 8,
-        fontSize: compact ? 12.5 : 13,
+        paddingTop: 8,
+        paddingBottom: 6,
+        gap: 6,
+      },
+      composerInput: {
+        minHeight: 36,
+        maxHeight: 140,
+        color: theme.colors.foreground,
+        paddingHorizontal: 0,
+        paddingVertical: 0,
+        fontSize: compact ? 13 : 13.5,
+        outlineWidth: 0,
+      },
+      composerChip: {
+        minHeight: 26,
+        minWidth: 0,
+        flexDirection: "row" as const,
+        alignItems: "center" as const,
+        gap: 4,
+        borderRadius: 6,
+        paddingHorizontal: 6,
+        paddingVertical: 4,
+        flexShrink: 1,
       },
       chip: {
         flexDirection: "row" as const,
@@ -1314,9 +1413,9 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       },
       composerRow: {
         flexDirection: "row" as const,
-        flexWrap: "wrap" as const,
+        flexWrap: "nowrap" as const,
         alignItems: "center" as const,
-        gap: 6,
+        gap: 5,
       },
       attachmentRow: {
         flexDirection: "row" as const,
@@ -1331,8 +1430,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: theme.colors.surface1,
-        paddingHorizontal: 6,
-        paddingVertical: 4,
+        paddingHorizontal: 7,
+        paddingVertical: 5,
         maxWidth: 240,
       },
       attachmentThumb: {
@@ -1342,7 +1441,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       },
       attachmentName: {
         color: theme.colors.foregroundMuted,
-        fontSize: 11,
+        fontSize: 11.5,
         flexShrink: 1,
         minWidth: 0,
       },
@@ -1377,19 +1476,19 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         flexShrink: 0,
       },
       primaryButton: {
-        borderRadius: 8,
+        width: 34,
+        height: 34,
+        borderRadius: 17,
         backgroundColor: theme.colors.accent,
-        paddingHorizontal: 14,
-        paddingVertical: 7,
         alignItems: "center" as const,
         justifyContent: "center" as const,
       },
       stopButton: {
-        borderRadius: 8,
+        width: 34,
+        height: 34,
+        borderRadius: 17,
         borderWidth: 1,
         borderColor: theme.colors.statusDanger,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
         alignItems: "center" as const,
         justifyContent: "center" as const,
       },
@@ -1398,20 +1497,53 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         alignItems: "center" as const,
         gap: 8,
         paddingHorizontal: 12,
-        paddingVertical: 9,
+        paddingVertical: 11,
         borderBottomWidth: 1,
         borderBottomColor: theme.colors.border,
       },
       backToBottom: {
         position: "absolute" as const,
         alignSelf: "center" as const,
-        bottom: 12,
-        borderRadius: 16,
+        bottom: 28,
+        width: 44,
+        height: 44,
+        borderRadius: 22,
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: theme.colors.surface2,
-        paddingHorizontal: 12,
-        paddingVertical: 5,
+        alignItems: "center" as const,
+        justifyContent: "center" as const,
+        shadowColor: "#000",
+        shadowOpacity: 0.22,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 4 },
+        elevation: 6,
+      },
+      floatingPillRow: {
+        position: "absolute" as const,
+        left: compact ? 10 : 12,
+        bottom: "100%" as const,
+        marginBottom: 6,
+        zIndex: 60,
+        flexDirection: "row" as const,
+        alignItems: "center" as const,
+        gap: 6,
+      },
+      floatingPill: {
+        flexDirection: "row" as const,
+        alignItems: "center" as const,
+        gap: 6,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface0,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        shadowColor: "#000",
+        shadowOpacity: 0.18,
+        shadowRadius: 8,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 5,
       },
     }),
     [theme, compact],
@@ -1446,7 +1578,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   }, [connection, theme, t]);
 
   const tabThreads = useMemo(() => {
-    const max = compact ? 2 : 3;
+    const max = compact || headerWidth < 500 ? 1 : 2;
     // tab 行只展示 open 线程；已归档（stopped）的从「更多会话」进
     const open = threads.filter((thread) => thread.state === "open");
     const head = open.slice(0, max);
@@ -1454,7 +1586,11 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       return [...open.slice(0, max - 1), selected];
     }
     return head;
-  }, [threads, selected, compact]);
+  }, [threads, selected, compact, headerWidth]);
+  const showHeaderActions = headerWidth >= 560;
+  useEffect(() => {
+    if (showHeaderActions) setHeaderMenuOpen(false);
+  }, [showHeaderActions]);
 
   /** 重名线程自动加 #1/#2 后缀，避免无法区分。 */
   const titleSuffixes = useMemo(() => {
@@ -1511,6 +1647,28 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
 
   const currentModelLabel =
     modelOverride ?? selected?.model ?? mainAgent?.model ?? t.followMain;
+  const showRunControlsInline = composerRowWidth >= 520;
+
+  const openModelPicker = useCallback(async () => {
+    await loadModelConfigs();
+    const preferred =
+      (providerLocked ? lockedProvider : null) ??
+      overrideSplit?.provider ??
+      selected?.provider ??
+      mainAgent?.provider ??
+      providerCatalog[0]?.id ??
+      null;
+    setPickerProvider(preferred);
+    setModelModalOpen(true);
+  }, [
+    loadModelConfigs,
+    mainAgent?.provider,
+    overrideSplit?.provider,
+    providerCatalog,
+    providerLocked,
+    lockedProvider,
+    selected?.provider,
+  ]);
 
   const applyModelSelection = useCallback(
     (provider: string, model: string, matchesMain: boolean) => {
@@ -1564,41 +1722,217 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
 
   /* ---------------- 渲染 ---------------- */
 
+  const sendDisabled = (!input.trim() && pendingAttachments.length === 0) || sending;
+
   return (
       <View
         ref={rootRef}
         style={[styles.root, keyboardInset > 0 ? { marginBottom: keyboardInset } : null]}
       >
+      {headerMenuOpen ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.close}
+          onPress={() => setHeaderMenuOpen(false)}
+          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 150 }}
+        />
+      ) : null}
       {/* Header */}
       <View style={styles.header}>
-        <View style={styles.headerRow}>
-          <Text style={styles.title}>{t.panelTitle}</Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: connectionMeta.color }} />
-            <Text style={styles.muted}>{connectionMeta.label}</Text>
-          </View>
-          <View style={{ flex: 1 }} />
-          <Pressable
-            accessibilityRole="button"
+        <View
+          style={styles.headerRow}
+          onLayout={(event) => setHeaderWidth(event.nativeEvent.layout.width)}
+        >
+          {threads.length === 0 ? (
+            <Text numberOfLines={1} style={styles.muted}>{t.noThreads}</Text>
+          ) : (
+            tabThreads.map((thread) => {
+              const active = thread.id === selectedId;
+              const meta = statusMetaOf(statusOf(thread));
+              return (
+                <Pressable
+                  key={thread.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={displayTitle(thread)}
+                  style={[
+                    styles.tab,
+                    active ? { borderColor: theme.colors.accent, backgroundColor: theme.colors.surface2 } : null,
+                  ]}
+                  onPress={() => setSelectedId(thread.id)}
+                >
+                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: meta.color }} />
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      color: active ? theme.colors.accent : theme.colors.foregroundMuted,
+                      fontSize: compact ? 11.5 : 12,
+                      maxWidth: compact ? 96 : 110,
+                    }}
+                  >
+                    {displayTitle(thread)}
+                  </Text>
+                  <TooltipIconButton
+                    theme={theme}
+                    label={t.closeTab}
+                    icon="X"
+                    iconSize={11}
+                    iconColor={theme.colors.foregroundMuted}
+                    style={{ padding: 2 }}
+                    placement="bottom"
+                    align="center"
+                    onPress={() => void archiveSelected(thread.id)}
+                  />
+                </Pressable>
+              );
+            })
+          )}
+          <TooltipIconButton
+            theme={theme}
+            label={t.a11yNewThread}
+            icon="Plus"
+            iconSize={13}
             style={styles.iconButton}
-            onPress={() => {
-              if (!openSidekickSettings()) {
-                toast.show(t.settingsFallbackHint, { variant: "info" });
-              }
-            }}
-          >
-            <Icon name="Settings" size={13} color={theme.colors.foreground} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            style={styles.iconButton}
+            placement="bottom"
+            align="left"
             onPress={() => {
               setSelectedId(null);
               setInput("");
             }}
-          >
-            <Icon name="Plus" size={13} color={theme.colors.foreground} />
-          </Pressable>
+          />
+          <View style={{ flex: 1, minWidth: 8 }} />
+          {connection !== "live" ? (
+            <View
+              accessibilityLabel={connectionMeta.label}
+              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+            >
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: connectionMeta.color }} />
+              {!compact && showHeaderActions ? <Text style={styles.muted}>{connectionMeta.label}</Text> : null}
+            </View>
+          ) : null}
+          {showHeaderActions ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.moreSessions}
+                hitSlop={8}
+                style={styles.tab}
+                onPress={() => {
+                  setThreadMenuId(null);
+                  setThreadModalOpen(true);
+                }}
+              >
+                <Icon name="List" size={12} color={theme.colors.foregroundMuted} />
+                <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: compact ? 11.5 : 12 }}>
+                  {compact ? t.moreSessionsShort : t.moreSessions}
+                </Text>
+              </Pressable>
+              {selected ? (
+                <TooltipIconButton
+                  theme={theme}
+                  label={t.openTab}
+                  icon="ExternalLink"
+                  iconSize={13}
+                  style={styles.iconButton}
+                  placement="bottom"
+                  align="right"
+                  onPress={() => navigation?.openAgent({ agentId: selected.agentId })}
+                />
+              ) : null}
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={t.feedbackIssue}
+                hitSlop={8}
+                onPress={openFeedback}
+                style={{ paddingHorizontal: 6, paddingVertical: 6 }}
+              >
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    color: theme.colors.foregroundMuted,
+                    fontSize: compact ? 11 : 11.5,
+                    textDecorationLine: "underline",
+                  }}
+                >
+                  {compact ? t.feedbackShort : t.feedbackIssue}
+                </Text>
+              </Pressable>
+              <TooltipIconButton
+                theme={theme}
+                label={t.settings}
+                icon="Settings"
+                iconSize={13}
+                style={styles.iconButton}
+                placement="bottom"
+                align="right"
+                onPress={openPluginSettings}
+              />
+            </>
+          ) : (
+            <View style={{ position: "relative" }}>
+              <TooltipIconButton
+                theme={theme}
+                label={t.moreActions}
+                icon="Ellipsis"
+                iconSize={15}
+                style={styles.iconButton}
+                expanded={headerMenuOpen}
+                placement="bottom"
+                align="right"
+                onPress={() => setHeaderMenuOpen((value) => !value)}
+              />
+              {headerMenuOpen ? (
+                <View accessibilityRole="menu" style={styles.headerMenu}>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.headerMenuItem}
+                    onPress={() => {
+                      setHeaderMenuOpen(false);
+                      setThreadMenuId(null);
+                      setThreadModalOpen(true);
+                    }}
+                  >
+                    <Icon name="List" size={13} color={theme.colors.foregroundMuted} />
+                    <Text style={styles.headerMenuItemText}>{t.moreSessions}</Text>
+                  </Pressable>
+                  {selected ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.headerMenuItem}
+                      onPress={() => {
+                        setHeaderMenuOpen(false);
+                        navigation?.openAgent({ agentId: selected.agentId });
+                      }}
+                    >
+                      <Icon name="ExternalLink" size={13} color={theme.colors.foregroundMuted} />
+                      <Text style={styles.headerMenuItemText}>{t.openTab}</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="link"
+                    style={styles.headerMenuItem}
+                    onPress={() => {
+                      setHeaderMenuOpen(false);
+                      openFeedback();
+                    }}
+                  >
+                    <Icon name="MessageSquare" size={13} color={theme.colors.foregroundMuted} />
+                    <Text style={styles.headerMenuItemText}>{t.feedbackIssue}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.headerMenuItem}
+                    onPress={() => {
+                      setHeaderMenuOpen(false);
+                      openPluginSettings();
+                    }}
+                  >
+                    <Icon name="Settings" size={13} color={theme.colors.foregroundMuted} />
+                    <Text style={styles.headerMenuItemText}>{t.settings}</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          )}
         </View>
         {updateInfo && !updateDismissed ? (
           <View
@@ -1635,79 +1969,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
             </Pressable>
           </View>
         ) : null}
-        <View style={styles.headerRow}>
-          {threads.length === 0 ? (
-            <Text style={styles.muted}>{t.noThreads}</Text>
-          ) : (
-            <>
-              {tabThreads.map((thread) => {
-                const active = thread.id === selectedId;
-                const meta = statusMetaOf(statusOf(thread));
-                return (
-                  <Pressable
-                    key={thread.id}
-                    accessibilityRole="button"
-                    style={[
-                      styles.tab,
-                      active ? { borderColor: theme.colors.accent, backgroundColor: theme.colors.surface2 } : null,
-                    ]}
-                    onPress={() => setSelectedId(thread.id)}
-                  >
-                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: meta.color }} />
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        color: active ? theme.colors.accent : theme.colors.foregroundMuted,
-                        fontSize: compact ? 11 : 11.5,
-                        maxWidth: compact ? 72 : 100,
-                      }}
-                    >
-                      {displayTitle(thread)}
-                    </Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t.closeTab}
-                      hitSlop={6}
-                      onPress={() => void archiveSelected(thread.id)}
-                    >
-                      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>✕</Text>
-                    </Pressable>
-                  </Pressable>
-                );
-              })}
-              {threads.length > tabThreads.length ? (
-                <Pressable accessibilityRole="button" style={styles.tab} onPress={() => setThreadModalOpen(true)}>
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{t.moreSessions} ⌄</Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  accessibilityRole="button"
-                  style={[styles.tab, { borderStyle: "dashed" }]}
-                  onPress={() => setThreadModalOpen(true)}
-                >
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{t.moreSessions}</Text>
-                </Pressable>
-              )}
-            </>
-          )}
-          <View style={{ flex: 1 }} />
-          {selected ? (
-            <Pressable
-              accessibilityRole="button"
-              style={styles.iconButton}
-              onPress={() => navigation?.openAgent({ agentId: selected.agentId })}
-            >
-              <Text style={styles.muted}>{t.openTab}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-        <View style={styles.headerRow}>
-          <Text style={styles.muted}>
-            {selected
-              ? `${currentModeLabel} · ${statusMetaOf(statusOf(selected)).label} · ${selected.model || t.followMain}`
-              : `${currentModeLabel} · ${t.willNewThreadShort}`}
-          </Text>
-        </View>
       </View>
 
       {/* Transcript */}
@@ -1736,9 +1997,47 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               contentContainerStyle={styles.transcriptContent}
               data={items}
               keyExtractor={(item) => item.key}
-              renderItem={({ item }) => (
-                <LiveItemView item={item} theme={theme} compact={compact} threadId={selected?.id ?? null} />
-              )}
+              renderItem={({ item }) => {
+                if (item.kind !== "assistant") {
+                  return (
+                    <LiveItemView
+                      item={item}
+                      theme={theme}
+                      compact={compact}
+                      threadId={selected?.id ?? null}
+                    />
+                  );
+                }
+                const isFinal =
+                  item.turnId != null && finalAssistantKeys.get(item.turnId) === item.key;
+                const isCurrent = item.turnId != null && item.turnId === turn.turnId;
+                const durationMs =
+                  isCurrent &&
+                  turn.status === "completed" &&
+                  turn.startedAt != null &&
+                  turn.finishedAt != null
+                    ? turn.finishedAt - turn.startedAt
+                    : null;
+                return (
+                  <View>
+                    <LiveItemView
+                      item={item}
+                      theme={theme}
+                      compact={compact}
+                      threadId={selected?.id ?? null}
+                    />
+                    {isFinal ? (
+                      <AssistantMessageFooter
+                        text={item.text}
+                        usage={isCurrent && turn.status === "completed" ? turn.usage : null}
+                        durationMs={durationMs}
+                        theme={theme}
+                        compact={compact}
+                      />
+                    ) : null}
+                  </View>
+                );
+              }}
               onLayout={(event) => {
                 viewportHeightRef.current = event.nativeEvent.layout.height;
                 if (followRef.current) scrollToBottom(false);
@@ -1768,18 +2067,23 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               }
             />
             {showJump ? (
-              <Pressable
-                accessibilityRole="button"
-                style={styles.backToBottom}
+              <TooltipIconButton
+                theme={theme}
+                label={t.jumpToBottom}
+                icon="ChevronDown"
+                iconSize={18}
+                containerStyle={[
+                  styles.backToBottom,
+                  selected || navigation ? { bottom: 56 } : null,
+                ]}
+                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
                 onPress={() => {
                   followRef.current = true;
                   setShowJump(false);
                   // 瞬时跳底：平滑动画的过冲回弹会产生 y 减小帧，被滚动监听误判为用户上滚。
                   scrollToBottom(false);
                 }}
-              >
-                <Text style={{ color: theme.colors.foreground, fontSize: 11 }}>{t.jumpToBottom}</Text>
-              </Pressable>
+              />
             ) : null}
           </View>
         )}
@@ -1787,14 +2091,16 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
 
       {/* Permission banner */}
       {stream.state.permissions.length > 0 && streamAgentId ? (
-        <PermissionBanner
-          key={stream.state.permissions[0].id}
-          permission={stream.state.permissions[0]}
-          theme={theme}
-          compact={compact}
-          responding={responding}
-          onRespond={(response) => void onRespondPermission(response)}
-        />
+        <View style={{ paddingHorizontal: compact ? 10 : 12, paddingBottom: 4 }}>
+          <PermissionBanner
+            key={stream.state.permissions[0].id}
+            permission={stream.state.permissions[0]}
+            theme={theme}
+            compact={compact}
+            responding={responding}
+            onRespond={(response) => void onRespondPermission(response)}
+          />
+        </View>
       ) : null}
 
       {/* Composer */}
@@ -1830,19 +2136,37 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
             ) : null}
           </View>
         ) : null}
-        {selected ? (
-          <SubagentPill
-            agentId={selected.agentId}
-            rows={subagents.rows}
-            summary={subagents.summary}
-            finishedCount={subagents.finishedCount}
-            theme={theme}
-            compact={compact}
-            onOpenRow={openSubagentRow}
-            onArchivePaseo={subagents.archivePaseoSubagent}
-            onDetachPaseo={subagents.detachPaseoSubagent}
-            onArchiveFinished={subagents.archiveFinished}
-          />
+        {selected || navigation ? (
+          <View style={styles.floatingPillRow}>
+            {navigation ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.backToMain}
+                hitSlop={8}
+                style={styles.floatingPill}
+                onPress={() => navigation.openAgent({ agentId })}
+              >
+                <Icon name="MessagesSquare" size={12} color={theme.colors.foregroundMuted} />
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: compact ? 11 : 11.5 }}>
+                  {t.backToMain}
+                </Text>
+              </Pressable>
+            ) : null}
+            {selected ? (
+              <SubagentPill
+                agentId={selected.agentId}
+                rows={subagents.rows}
+                summary={subagents.summary}
+                finishedCount={subagents.finishedCount}
+                theme={theme}
+                compact={compact}
+                onOpenRow={openSubagentRow}
+                onArchivePaseo={subagents.archivePaseoSubagent}
+                onDetachPaseo={subagents.detachPaseoSubagent}
+                onArchiveFinished={subagents.archiveFinished}
+              />
+            ) : null}
+          </View>
         ) : null}
         {pendingAttachments.length > 0 ? (
           <View style={styles.attachmentRow}>
@@ -1856,89 +2180,97 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                 <Text numberOfLines={1} ellipsizeMode="tail" style={styles.attachmentName}>
                   {item.fileName}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t.removeAttachment}
+                <TooltipIconButton
+                  theme={theme}
+                  label={t.removeAttachment}
+                  icon="X"
+                  iconSize={12}
+                  iconColor={theme.colors.foregroundMuted}
+                  style={{ padding: 2 }}
+                  align="right"
                   onPress={() => removePendingAttachment(item.id)}
-                  hitSlop={6}
-                >
-                  <Icon name="X" size={12} color={theme.colors.foregroundMuted} />
-                </Pressable>
+                />
               </View>
             ))}
           </View>
         ) : null}
-        <TextInput
-          ref={inputRef}
-          multiline
-          style={styles.input}
-          placeholder={selected && selected.state === "open" ? t.inputPlaceholderContinue : t.inputPlaceholderNew}
-          placeholderTextColor={theme.colors.foregroundMuted}
-          value={input}
-          onChangeText={setInput}
-          onKeyPress={Platform.OS === "web" ? onComposerKeyPress : undefined}
-        />
-        <View style={styles.composerRow}>
+        <View style={styles.composerInputWrap}>
+          <TextInput
+            ref={inputRef}
+            multiline
+            numberOfLines={composerRows}
+            textAlignVertical="top"
+            style={styles.composerInput}
+            placeholder={selected && selected.state === "open" ? t.inputPlaceholderContinue : t.inputPlaceholderNew}
+            placeholderTextColor={theme.colors.foregroundMuted}
+            value={input}
+            onChangeText={setInput}
+            onKeyPress={Platform.OS === "web" ? onComposerKeyPress : undefined}
+          />
+          <View
+            style={styles.composerRow}
+            onLayout={(event) => setComposerRowWidth(event.nativeEvent.layout.width)}
+          >
           {attachmentsSupported() ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.attach}
-              style={[styles.chip, styles.composerAction]}
+            <TooltipIconButton
+              theme={theme}
+              label={t.attach}
+              icon="Paperclip"
+              iconSize={11}
+              iconColor={theme.colors.foregroundMuted}
+              style={[styles.composerChip, styles.composerAction]}
+              align="left"
               onPress={attachFiles}
-            >
-              <Icon name="Paperclip" size={12} color={theme.colors.foregroundMuted} />
-            </Pressable>
+            />
           ) : null}
           <Pressable
             accessibilityRole="button"
-            style={[styles.chip, styles.modelChip]}
+            accessibilityLabel={t.modelsSheet}
+            style={[
+              styles.composerChip,
+              styles.modelChip,
+              !showRunControlsInline ? { maxWidth: compact ? 132 : 180 } : null,
+            ]}
             onPress={() => {
-              void (async () => {
-                await loadModelConfigs();
-                const preferred =
-                  (providerLocked ? lockedProvider : null) ??
-                  overrideSplit?.provider ??
-                  selected?.provider ??
-                  mainAgent?.provider ??
-                  providerCatalog[0]?.id ??
-                  null;
-                setPickerProvider(preferred);
-                setModelModalOpen(true);
-              })();
+              if (showRunControlsInline) {
+                void openModelPicker();
+              } else {
+                setRunSettingsOpen(true);
+              }
             }}
           >
             <Text numberOfLines={1} ellipsizeMode="tail" style={styles.modelChipText}>
               {currentModelLabel}
             </Text>
-            <Icon name="ChevronDown" size={11} color={theme.colors.foregroundMuted} />
+            <Icon name="ChevronDown" size={10} color={theme.colors.foregroundMuted} />
           </Pressable>
-          {targetThinkingOptions.length > 0 ? (
+          {showRunControlsInline && targetThinkingOptions.length > 0 ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t.thinkingLabel}
-              style={[styles.chip, styles.thinkingChip]}
+              style={[styles.composerChip, styles.thinkingChip]}
               onPress={() => setThinkingModalOpen(true)}
             >
               <Text numberOfLines={1} ellipsizeMode="tail" style={styles.thinkingChipText}>
                 {`${t.thinkingLabel}: ${thinkingChipLabel}`}
               </Text>
-              <Icon name="ChevronDown" size={11} color={theme.colors.foregroundMuted} />
+              <Icon name="ChevronDown" size={10} color={theme.colors.foregroundMuted} />
             </Pressable>
           ) : null}
-          {controlsReady && modeCatalog.length > 0 ? (
+          {showRunControlsInline && controlsReady && modeCatalog.length > 0 ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t.modeLabel}
-              style={[styles.chip, styles.controlChip]}
+              style={[styles.composerChip, styles.controlChip]}
               onPress={() => setModeModalOpen(true)}
             >
               <Text numberOfLines={1} ellipsizeMode="tail" style={styles.thinkingChipText}>
                 {`${t.modeLabel}: ${currentModeLabel}`}
               </Text>
-              <Icon name="ChevronDown" size={11} color={theme.colors.foregroundMuted} />
+              <Icon name="ChevronDown" size={10} color={theme.colors.foregroundMuted} />
             </Pressable>
           ) : null}
-          {controlsReady
+          {showRunControlsInline && controlsReady
             ? featureCatalog.map((feature) => {
                 const value = featureValues[feature.id] ?? feature.value;
                 if (feature.type === "toggle") {
@@ -1946,15 +2278,17 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                   return (
                     <Pressable
                       key={feature.id}
-                      accessibilityRole="button"
+                      accessibilityRole="switch"
+                      accessibilityState={{ checked: active }}
                       accessibilityLabel={feature.label}
-                      style={[styles.chip, active ? { borderColor: theme.colors.accent } : null]}
+                      style={styles.composerChip}
                       onPress={() => {
                         setFeaturesTouched(true);
                         setFeatureValues((current) => ({ ...current, [feature.id]: !active }));
                       }}
                     >
                       <Text
+                        numberOfLines={1}
                         style={{
                           color: active ? theme.colors.accent : theme.colors.foregroundMuted,
                           fontSize: 11,
@@ -1971,72 +2305,51 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                     key={feature.id}
                     accessibilityRole="button"
                     accessibilityLabel={feature.label}
-                    style={[styles.chip, styles.controlChip]}
+                    style={[styles.composerChip, styles.controlChip]}
                     onPress={() => setFeatureModalId(feature.id)}
                   >
                     <Text numberOfLines={1} ellipsizeMode="tail" style={styles.thinkingChipText}>
-                      {`${feature.label}: ${option?.label ?? value ?? t.providerDefault}`}
+                      {`${feature.label}: ${option?.label ?? String(value ?? t.providerDefault)}`}
                     </Text>
-                    <Icon name="ChevronDown" size={11} color={theme.colors.foregroundMuted} />
+                    <Icon name="ChevronDown" size={10} color={theme.colors.foregroundMuted} />
                   </Pressable>
                 );
               })
             : null}
           <View style={{ flex: 1, minWidth: 4 }} />
           {running && streamAgentId ? (
-            <Pressable
-              accessibilityRole="button"
-              style={[styles.stopButton, styles.composerAction]}
+            <TooltipIconButton
+              theme={theme}
+              label={t.stop}
+              icon="Square"
+              iconSize={11}
+              iconColor={theme.colors.statusDanger}
+              style={[styles.stopButton, styles.composerAction, stopping ? { opacity: 0.5 } : null]}
               onPress={() => void stop()}
               disabled={stopping}
-            >
-              <Text style={{ color: theme.colors.statusDanger, fontSize: 12, fontWeight: "600" }}>
-                {stopping ? t.stopping : t.stop}
-              </Text>
-            </Pressable>
+              align="right"
+            />
           ) : (
-            <Pressable
-              accessibilityRole="button"
+            <TooltipIconButton
+              theme={theme}
+              label={t.send}
+              icon="ArrowUp"
+              iconSize={18}
+              iconColor={theme.colors.accentForeground}
               style={[
                 styles.primaryButton,
                 styles.composerAction,
-                ((!input.trim() && pendingAttachments.length === 0) ||
-                  sending ||
-                  selected?.state === "stopped") && { opacity: 0.5 },
+                (sendDisabled || selected?.state === "stopped") && { opacity: 0.5 },
               ]}
               onPress={() => void send()}
-              disabled={(!input.trim() && pendingAttachments.length === 0) || sending}
-            >
-              <Text style={{ color: theme.colors.accentForeground, fontSize: 12, fontWeight: "600" }}>
-                {sending ? t.sending : t.send}
-              </Text>
-            </Pressable>
+              disabled={sendDisabled}
+              align="right"
+            />
           )}
         </View>
+        </View>
         <View style={{ gap: 2 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            {hintText ? <Text style={[styles.muted, { flexShrink: 1 }]}>{hintText}</Text> : null}
-            <View style={{ flex: 1 }} />
-            <Pressable
-              accessibilityRole="link"
-              hitSlop={6}
-              onPress={() => {
-                void openExternalUrl(FEEDBACK_URL).catch(() => {
-                  toast.error(t.linkOpenFailed);
-                });
-              }}
-            >
-              <Text
-                style={{
-                  color: theme.colors.foregroundMuted,
-                  fontSize: 10.5,
-                  textDecorationLine: "underline",
-                }}
-              >
-                {t.feedbackIssue}
-              </Text>
-            </Pressable>
-          </View>
+          {hintText ? <Text style={styles.muted}>{hintText}</Text> : null}
           {sendError ? <Text style={{ color: theme.colors.statusDanger, fontSize: 11 }}>{localizeServerMessage(sendError, locale)}</Text> : null}
           {stopHint ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -2068,90 +2381,136 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       </OverlaySheet>
 
       {/* 线程选择弹层 */}
-      <OverlaySheet open={threadModalOpen} onClose={() => setThreadModalOpen(false)} title={t.threadsSheet} theme={theme}>
+      <OverlaySheet
+        open={threadModalOpen}
+        onClose={() => {
+          setThreadModalOpen(false);
+          setThreadMenuId(null);
+        }}
+        title={t.threadsSheet}
+        theme={theme}
+      >
         <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
           <TextInput
-            style={[styles.input, { minHeight: 32, maxHeight: 32 }]}
+            style={[styles.input, { minHeight: 36, maxHeight: 36 }]}
             placeholder={t.searchThreads}
             placeholderTextColor={theme.colors.foregroundMuted}
             value={threadQuery}
             onChangeText={setThreadQuery}
           />
-          {filteredThreads.map((thread) => (
-            <Pressable
-              key={thread.id}
-              accessibilityRole="button"
-              style={[
-                styles.modalRow,
-                thread.id === selectedId
-                  ? { backgroundColor: theme.colors.surface2, borderLeftWidth: 2, borderLeftColor: theme.colors.accent }
-                  : null,
-              ]}
-              onPress={() => {
-                setSelectedId(thread.id);
-                setThreadModalOpen(false);
-              }}
-            >
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
-                  {thread.pinned ? "📌 " : ""}
-                  {displayTitle(thread)}
-                </Text>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <View
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: 3,
-                      backgroundColor: statusMetaOf(statusOf(thread)).color,
+          {filteredThreads.map((thread) => {
+            const current = thread.id === selectedId;
+            const openMenu = threadMenuId === thread.id;
+            return (
+              <View
+                key={thread.id}
+                style={[
+                  styles.modalRow,
+                  { flexDirection: "column", alignItems: "stretch", gap: 6 },
+                  current
+                    ? { backgroundColor: theme.colors.surface2, borderLeftWidth: 2, borderLeftColor: theme.colors.accent }
+                    : null,
+                ]}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setSelectedId(thread.id);
+                      setThreadModalOpen(false);
+                      setThreadMenuId(null);
                     }}
+                    style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}
+                  >
+                    <View
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: 3,
+                        backgroundColor: statusMetaOf(statusOf(thread)).color,
+                      }}
+                    />
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
+                        {thread.pinned ? "📌 " : ""}
+                        {displayTitle(thread)}
+                      </Text>
+                      <Text numberOfLines={1} style={styles.muted}>
+                        {thread.modeId ?? t.providerDefault} · {statusMetaOf(statusOf(thread)).label}
+                        {thread.model ? ` · ${thread.model}` : ""}
+                      </Text>
+                    </View>
+                  </Pressable>
+                  {current ? (
+                    <View
+                      style={{
+                        borderRadius: 999,
+                        backgroundColor: theme.colors.surface2,
+                        paddingHorizontal: 7,
+                        paddingVertical: 2,
+                      }}
+                    >
+                      <Text style={{ color: theme.colors.accent, fontSize: 10.5 }}>{t.currentBadge}</Text>
+                    </View>
+                  ) : null}
+                  <TooltipIconButton
+                    theme={theme}
+                    label={`${t.a11yThreadActions} ${displayTitle(thread)}`}
+                    icon="Ellipsis"
+                    iconSize={15}
+                    iconColor={theme.colors.foregroundMuted}
+                    style={{ padding: 4 }}
+                    align="right"
+                    onPress={() => setThreadMenuId(openMenu ? null : thread.id)}
                   />
-                  <Text style={styles.muted}>
-                    {thread.modeId ?? t.providerDefault} · {statusMetaOf(statusOf(thread)).label}
-                    {thread.model ? ` · ${thread.model}` : ""}
-                  </Text>
                 </View>
+                {openMenu ? (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingLeft: 14 }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.chip}
+                      onPress={() => {
+                        setThreadMenuId(null);
+                        void (async () => {
+                          try {
+                            await copyText(thread.agentId);
+                            toast.show(t.copied, { variant: "success" });
+                          } catch {
+                            toast.error(t.copyFailed);
+                          }
+                        })();
+                      }}
+                    >
+                      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{t.copyId}</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.chip}
+                      onPress={() => {
+                        setThreadMenuId(null);
+                        setRenameTarget(thread);
+                        setRenameText(stripThreadPrefix(thread.title));
+                      }}
+                    >
+                      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{t.rename}</Text>
+                    </Pressable>
+                    {thread.state === "open" ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        style={[styles.chip, { borderColor: theme.colors.statusDanger }]}
+                        onPress={() => {
+                          setThreadMenuId(null);
+                          void archiveSelected(thread.id);
+                        }}
+                      >
+                        <Text style={{ color: theme.colors.statusDanger, fontSize: 11.5 }}>{t.archive}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
-              {thread.id === selectedId ? (
-                <Text style={{ color: theme.colors.accent, fontSize: 10.5 }}>{t.currentBadge}</Text>
-              ) : null}
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  void (async () => {
-                    try {
-                      await copyText(thread.agentId);
-                      toast.show(t.copied, { variant: "success" });
-                    } catch {
-                      toast.error(t.copyFailed);
-                    }
-                  })();
-                }}
-                hitSlop={8}
-              >
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{t.copyId}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setRenameTarget(thread);
-                  setRenameText(stripThreadPrefix(thread.title));
-                }}
-                hitSlop={8}
-              >
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{t.rename}</Text>
-              </Pressable>
-              {thread.state === "open" ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void archiveSelected(thread.id)}
-                  hitSlop={8}
-                >
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{t.archive}</Text>
-                </Pressable>
-              ) : null}
-            </Pressable>
-          ))}
+            );
+          })}
           {filteredThreads.length === 0 ? <Text style={styles.muted}>{t.noThreadMatches}</Text> : null}
         </ScrollView>
       </OverlaySheet>
@@ -2160,7 +2519,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       <OverlaySheet open={modelModalOpen} onClose={() => setModelModalOpen(false)} title={t.modelsSheet} theme={theme}>
         <ScrollView style={{ maxHeight: 420 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }}>
           <TextInput
-            style={[styles.input, { minHeight: 32, maxHeight: 32 }]}
+            style={[styles.input, { minHeight: 36, maxHeight: 36 }]}
             placeholder={t.searchModels}
             placeholderTextColor={theme.colors.foregroundMuted}
             value={modelQuery}
@@ -2254,6 +2613,127 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
             );
           })}
           {filteredModels.length === 0 ? <Text style={styles.muted}>{t.noModels}</Text> : null}
+        </ScrollView>
+      </OverlaySheet>
+
+      {/* 窄屏：模型 + 运行设置合并弹层 */}
+      <OverlaySheet
+        open={runSettingsOpen}
+        onClose={() => setRunSettingsOpen(false)}
+        title={t.modelAndRunSettings}
+        theme={theme}
+      >
+        <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 4 }}>
+          <Text style={[styles.muted, { paddingHorizontal: 12, paddingBottom: 6 }]}>
+            {t.modelAndRunSettingsHint}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            style={styles.modalRow}
+            onPress={() => {
+              setRunSettingsOpen(false);
+              void openModelPicker();
+            }}
+          >
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
+                {t.model}
+              </Text>
+              <Text numberOfLines={1} style={styles.muted}>{currentModelLabel}</Text>
+            </View>
+            <Icon name="ChevronRight" size={14} color={theme.colors.foregroundMuted} />
+          </Pressable>
+          {targetThinkingOptions.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.modalRow}
+              onPress={() => {
+                setRunSettingsOpen(false);
+                setThinkingModalOpen(true);
+              }}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
+                  {t.thinkingLabel}
+                </Text>
+                <Text style={styles.muted}>{thinkingChipLabel}</Text>
+              </View>
+              <Icon name="ChevronRight" size={14} color={theme.colors.foregroundMuted} />
+            </Pressable>
+          ) : null}
+          {controlsReady && modeCatalog.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              style={styles.modalRow}
+              onPress={() => {
+                setRunSettingsOpen(false);
+                setModeModalOpen(true);
+              }}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
+                  {t.modeLabel}
+                </Text>
+                <Text style={styles.muted}>{currentModeLabel}</Text>
+              </View>
+              <Icon name="ChevronRight" size={14} color={theme.colors.foregroundMuted} />
+            </Pressable>
+          ) : null}
+          {controlsReady
+            ? featureCatalog.map((feature) => {
+                const value = featureValues[feature.id] ?? feature.value;
+                if (feature.type === "toggle") {
+                  const active = Boolean(value);
+                  return (
+                    <Pressable
+                      key={feature.id}
+                      accessibilityRole="switch"
+                      accessibilityState={{ checked: active }}
+                      style={styles.modalRow}
+                      onPress={() => {
+                        setFeaturesTouched(true);
+                        setFeatureValues((current) => ({ ...current, [feature.id]: !active }));
+                      }}
+                    >
+                      <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>
+                        {feature.label}
+                      </Text>
+                      <Text
+                        style={{
+                          color: active ? theme.colors.accent : theme.colors.foregroundMuted,
+                          fontSize: 12,
+                          fontWeight: "600",
+                        }}
+                      >
+                        {active ? t.featureOn : t.featureOff}
+                      </Text>
+                    </Pressable>
+                  );
+                }
+                const option = feature.options.find((candidate) => candidate.id === value);
+                return (
+                  <Pressable
+                    key={feature.id}
+                    accessibilityRole="button"
+                    style={styles.modalRow}
+                    onPress={() => {
+                      setRunSettingsOpen(false);
+                      setFeatureModalId(feature.id);
+                    }}
+                  >
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
+                        {feature.label}
+                      </Text>
+                      <Text style={styles.muted}>
+                        {option?.label ?? String(value ?? t.providerDefault)}
+                      </Text>
+                    </View>
+                    <Icon name="ChevronRight" size={14} color={theme.colors.foregroundMuted} />
+                  </Pressable>
+                );
+              })
+            : null}
         </ScrollView>
       </OverlaySheet>
 

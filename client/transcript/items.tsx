@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { Component, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, Image, Text, View } from "react-native";
 import { copyText, Icon, Markdown, StreamedText, TextInput, useToast } from "../host-ui";
+import { TooltipIconButton } from "../tooltip-icon-button";
 import { useT, type UIStrings } from "../i18n";
 import { useMessageAttachments } from "../use-message-attachments";
 import { requestImagePreview } from "../image-preview";
@@ -15,6 +16,7 @@ import type {
   TodoItem,
   ToolItem,
   TurnInfo,
+  UsageLike,
   UserItem,
 } from "../live/types";
 import { summarizeToolGroup, type ToolGroupItem, type TranscriptItem, type TurnGroupItem } from "./tool-groups";
@@ -60,6 +62,85 @@ function StatusDot({ color, size = 8 }: { color: string; size?: number }) {
   return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color }} />;
 }
 
+function DisclosureRow({
+  theme,
+  compact,
+  icon,
+  label,
+  expanded,
+  onPress,
+  trailing,
+  mono = false,
+  showChevron = true,
+  children,
+}: {
+  theme: PluginTheme;
+  compact: boolean;
+  icon: string;
+  label: string;
+  expanded: boolean;
+  onPress: () => void;
+  trailing?: ReactNode;
+  mono?: boolean;
+  showChevron?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ expanded }}
+        onPress={onPress}
+        style={{
+          minHeight: compact ? 30 : 32,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          paddingHorizontal: 2,
+          paddingVertical: compact ? 4 : 5,
+        }}
+      >
+        <Icon name={icon} size={13} color={theme.colors.foregroundMuted} />
+        <Text
+          numberOfLines={1}
+          style={{
+            color: theme.colors.foregroundMuted,
+            fontSize: compact ? 11.5 : 12,
+            fontFamily: mono ? "Menlo" : undefined,
+            flex: 1,
+          }}
+        >
+          {label}
+        </Text>
+        {trailing}
+        {showChevron ? (
+          <Icon
+            name={expanded ? "ChevronDown" : "ChevronRight"}
+            size={12}
+            color={theme.colors.foregroundMuted}
+          />
+        ) : null}
+      </Pressable>
+      {expanded && children ? (
+        <View
+          style={{
+            marginLeft: 10,
+            marginTop: 2,
+            paddingLeft: 10,
+            paddingBottom: 6,
+            borderLeftWidth: 1,
+            borderLeftColor: theme.colors.border,
+            gap: 5,
+          }}
+        >
+          {children}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* assistant / reasoning                                                 */
 /* ------------------------------------------------------------------ */
@@ -100,7 +181,7 @@ export const AssistantItemView = memo(function AssistantItemView({
         <StreamedText
           text={throttled}
           phase={item.phase}
-          style={{ color: theme.colors.foreground }}
+          style={{ color: theme.colors.foreground, fontSize: compact ? 13 : 13.5, lineHeight: compact ? 20 : 21 }}
         />
       ) : null}
       <View onLayout={(event) => setMarkdownHeight(event.nativeEvent.layout.height)}>
@@ -128,33 +209,26 @@ export const ReasoningItemView = memo(function ReasoningItemView({
   const [expanded, setExpanded] = useState(false);
   const streaming = item.phase === "streaming";
   return (
-    <View style={{ borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, overflow: "hidden" }}>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setExpanded((value) => !value)}
-        style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 5 }}
+    <DisclosureRow
+      theme={theme}
+      compact={compact}
+      icon="Brain"
+      label={streaming ? t.reasoningRunning : t.reasoning}
+      expanded={expanded}
+      onPress={() => setExpanded((value) => !value)}
+      trailing={streaming ? <StatusDot color={theme.colors.accent} size={5} /> : null}
+    >
+      <Text
+        selectable
+        style={{
+          color: theme.colors.foregroundMuted,
+          fontSize: compact ? 11.5 : 12,
+          lineHeight: compact ? 17 : 18,
+        }}
       >
-        <Text style={{ color: theme.colors.foregroundMuted, opacity: 0.75, fontSize: 11 }}>
-          {streaming ? t.reasoningRunning : t.reasoning}
-        </Text>
-        <View style={{ flex: 1 }} />
-        <Text style={{ color: theme.colors.foregroundMuted, opacity: 0.75, fontSize: 10 }}>{expanded ? t.collapse : t.expand}</Text>
-      </Pressable>
-      {expanded ? (
-        <View style={{ paddingHorizontal: 8, paddingBottom: 8 }}>
-          <Text
-            selectable
-            style={{
-              color: theme.colors.foregroundMuted,
-              fontSize: compact ? 11 : 11.5,
-              lineHeight: compact ? 16 : 18,
-            }}
-          >
-            {item.text}
-          </Text>
-        </View>
-      ) : null}
-    </View>
+        {item.text}
+      </Text>
+    </DisclosureRow>
   );
 });
 
@@ -257,39 +331,27 @@ export const ToolItemView = memo(function ToolItemView({
     })();
   };
 
-  return (
-    <View style={{ borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, overflow: "hidden" }}>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setExpanded((value) => !value)}
-        style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 6 }}
-      >
-        <Icon name={TOOL_ICON[type] ?? "Wrench"} size={13} color={theme.colors.foregroundMuted} />
-        <Text
-          numberOfLines={1}
-          style={{
-            color: theme.colors.foregroundMuted,
-            opacity: 0.8,
-            fontSize: compact ? 11.5 : 12,
-            fontFamily: "Menlo",
-            flex: 1,
-          }}
-        >
-          {toolTitle(item)}
-        </Text>
-        {item.status === "running" ? <StatusDot color={status.color} size={6} /> : null}
-        <Text style={{ color: status.color, fontSize: 10 }}>{status.label}</Text>
-        {body.length > 0 || item.error != null ? (
-          <Icon
-            name={expanded ? "ChevronDown" : "ChevronRight"}
-            size={12}
-            color={theme.colors.foregroundMuted}
-          />
-        ) : null}
-      </Pressable>
+  const hasDetails = body.length > 0 || item.error != null;
 
-      {expanded && body.length > 0 ? (
-        <View style={{ paddingHorizontal: 8, paddingBottom: 6 }}>
+  return (
+    <DisclosureRow
+      theme={theme}
+      compact={compact}
+      icon={TOOL_ICON[type] ?? "Wrench"}
+      label={toolTitle(item)}
+      expanded={expanded}
+      onPress={() => setExpanded((value) => !value)}
+      mono
+      showChevron={hasDetails}
+      trailing={
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          {item.status === "running" ? <StatusDot color={status.color} size={5} /> : null}
+          <Text style={{ color: status.color, fontSize: 10.5 }}>{status.label}</Text>
+        </View>
+      }
+    >
+      {body.length > 0 ? (
+        <View style={{ gap: 1 }}>
           {body.map((line, index) => (
             <Text
               key={index}
@@ -305,25 +367,17 @@ export const ToolItemView = memo(function ToolItemView({
               {line.text || " "}
             </Text>
           ))}
-          <View style={{ flexDirection: "row", gap: 12, marginTop: 4 }}>
-            <Pressable accessibilityRole="button" onPress={() => setExpanded(false)} hitSlop={6}>
-              <Text style={{ color: theme.colors.accent, fontSize: 10.5 }}>{t.collapse}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={copyPayload} hitSlop={6}>
-              <Text style={{ color: theme.colors.accent, fontSize: 10.5 }}>{t.copy}</Text>
-            </Pressable>
-          </View>
+          <Pressable accessibilityRole="button" onPress={copyPayload} hitSlop={8} style={{ alignSelf: "flex-start", marginTop: 4 }}>
+            <Text style={{ color: theme.colors.accent, fontSize: 11 }}>{t.copy}</Text>
+          </Pressable>
         </View>
       ) : null}
-
-      {expanded && item.error != null ? (
-        <View style={{ paddingHorizontal: 8, paddingBottom: 6 }}>
-          <Text selectable style={{ color: theme.colors.statusDanger, fontSize: 11 }}>
-            {typeof item.error === "string" ? item.error : JSON.stringify(item.error)}
-          </Text>
-        </View>
+      {item.error != null ? (
+        <Text selectable style={{ color: theme.colors.statusDanger, fontSize: 11.5 }}>
+          {typeof item.error === "string" ? item.error : JSON.stringify(item.error)}
+        </Text>
       ) : null}
-    </View>
+    </DisclosureRow>
   );
 });
 
@@ -347,44 +401,24 @@ export const ToolGroupItemView = memo(function ToolGroupItemView({
   const failed = item.items.some((tool) => tool.status === "failed");
 
   return (
-    <View>
-      <View style={{ borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, overflow: "hidden" }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          onPress={() => setExpanded((value) => !value)}
-          style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 6 }}
-        >
-          <Icon name="Wrench" size={13} color={theme.colors.foregroundMuted} />
-          <Text
-            numberOfLines={1}
-            style={{
-              color: theme.colors.foregroundMuted,
-              opacity: 0.8,
-              fontSize: compact ? 11.5 : 12,
-              flex: 1,
-            }}
-          >
-            {summary}
-          </Text>
-          {running ? <StatusDot color={theme.colors.accent} size={6} /> : null}
-          {failed ? <Text style={{ color: theme.colors.statusDanger, fontSize: 10 }}>{t.toolFailed}</Text> : null}
-          <Icon
-            name={expanded ? "ChevronDown" : "ChevronRight"}
-            size={12}
-            color={theme.colors.foregroundMuted}
-          />
-        </Pressable>
-      </View>
-
-      {expanded ? (
-        <View style={{ marginTop: 6, marginLeft: 10, gap: 6 }}>
-          {item.items.map((tool) => (
-            <ToolItemView key={tool.key} item={tool} theme={theme} compact={compact} />
-          ))}
+    <DisclosureRow
+      theme={theme}
+      compact={compact}
+      icon="Wrench"
+      label={summary}
+      expanded={expanded}
+      onPress={() => setExpanded((value) => !value)}
+      trailing={
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          {running ? <StatusDot color={theme.colors.accent} size={5} /> : null}
+          {failed ? <Text style={{ color: theme.colors.statusDanger, fontSize: 10.5 }}>{t.toolFailed}</Text> : null}
         </View>
-      ) : null}
-    </View>
+      }
+    >
+      {item.items.map((tool) => (
+        <ToolItemView key={tool.key} item={tool} theme={theme} compact={compact} />
+      ))}
+    </DisclosureRow>
   );
 });
 
@@ -402,7 +436,16 @@ export const TodoItemView = memo(function TodoItemView({
   compact: boolean;
 }) {
   return (
-    <View style={{ borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, padding: 8, gap: 3 }}>
+    <View
+      style={{
+        marginLeft: 10,
+        paddingLeft: 10,
+        paddingVertical: 4,
+        borderLeftWidth: 1,
+        borderLeftColor: theme.colors.border,
+        gap: 4,
+      }}
+    >
       {item.items.map((entry, index) => {
         const done = entry.status === "completed" || entry.completed === true;
         const active = entry.status === "in_progress";
@@ -414,7 +457,7 @@ export const TodoItemView = memo(function TodoItemView({
             <Text
               style={{
                 color: done ? theme.colors.foregroundMuted : theme.colors.foreground,
-                fontSize: compact ? 11.5 : 12,
+                fontSize: compact ? 12 : 12.5,
                 textDecorationLine: done ? "line-through" : "none",
                 flex: 1,
               }}
@@ -447,7 +490,7 @@ export const UserItemView = memo(function UserItemView({
           backgroundColor: theme.colors.surface2,
           borderRadius: 12,
           paddingHorizontal: 10,
-          paddingVertical: 7,
+          paddingVertical: 10,
         }}
       >
         {attachments.length > 0 ? (
@@ -506,7 +549,7 @@ export const UserItemView = memo(function UserItemView({
           </View>
         ) : null}
         {item.text ? (
-          <Text selectable style={{ color: theme.colors.foreground, fontSize: compact ? 12 : 13, lineHeight: compact ? 18 : 20 }}>
+          <Text selectable style={{ color: theme.colors.foreground, fontSize: compact ? 12.5 : 13.5, lineHeight: compact ? 19 : 21 }}>
             {item.text}
           </Text>
         ) : null}
@@ -532,8 +575,8 @@ export const NoticeItemView = memo(function NoticeItemView({
         : theme.colors.foregroundMuted;
   return (
     <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
-      <Text style={{ color, fontSize: compact ? 11 : 12 }}>•</Text>
-      <Text selectable style={{ color, fontSize: compact ? 11.5 : 12, lineHeight: compact ? 17 : 18, flex: 1 }}>
+      <Text style={{ color, fontSize: compact ? 11.5 : 12.5 }}>•</Text>
+      <Text selectable style={{ color, fontSize: compact ? 12 : 12.5, lineHeight: compact ? 18 : 19, flex: 1 }}>
         {item.message}
       </Text>
     </View>
@@ -559,7 +602,7 @@ export const ErrorItemView = memo(function ErrorItemView({
         backgroundColor: theme.colors.surface0,
       }}
     >
-      <Text selectable style={{ color: theme.colors.statusDanger, fontSize: compact ? 11.5 : 12, lineHeight: compact ? 17 : 18 }}>
+      <Text selectable style={{ color: theme.colors.statusDanger, fontSize: compact ? 12 : 12.5, lineHeight: compact ? 18 : 19 }}>
         {item.message}
       </Text>
     </View>
@@ -579,7 +622,7 @@ export const CompactionItemView = memo(function CompactionItemView({
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <View style={{ flex: 1, height: 1, backgroundColor: theme.colors.border }} />
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: compact ? 10 : 10.5 }}>
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: compact ? 10.5 : 11 }}>
         {item.status === "loading" ? t.compactionLoading : t.compactionDone}
       </Text>
       <View style={{ flex: 1, height: 1, backgroundColor: theme.colors.border }} />
@@ -605,7 +648,7 @@ export function TurnStatusLine({
   const t = useT();
   const running = turn.status === "running" || (Boolean(agentRunning) && turn.status === "idle");
   const now = useNow(running);
-  if (!running && turn.status === "idle") return null;
+  if (!running && turn.status !== "failed" && turn.status !== "canceled") return null;
 
   const started = turn.startedAt ?? now;
   const elapsed = (turn.finishedAt ?? now) - started;
@@ -623,7 +666,7 @@ export function TurnStatusLine({
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
       {running ? <StatusDot color={theme.colors.accent} size={6} /> : null}
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: compact ? 10.5 : 11 }}>
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: compact ? 11 : 11.5 }}>
         {running
           ? turn.status === "running" && turn.startedAt
             ? t.answeringElapsed(formatDuration(elapsed))
@@ -634,6 +677,80 @@ export function TurnStatusLine({
               ? t.failedPrefix(turn.error ?? "")
               : t.canceled}
       </Text>
+    </View>
+  );
+}
+
+export function AssistantMessageFooter({
+  text,
+  usage,
+  durationMs,
+  theme,
+  compact,
+}: {
+  text: string;
+  usage: UsageLike | null;
+  durationMs: number | null;
+  theme: PluginTheme;
+  compact: boolean;
+}) {
+  const t = useT();
+  const toast = useToast();
+  const [statsOpen, setStatsOpen] = useState(false);
+  const stats: string[] = [];
+  if (usage?.inputTokens != null) stats.push(`↓${usage.inputTokens}`);
+  if (usage?.outputTokens != null) stats.push(`↑${usage.outputTokens}`);
+  if (usage?.totalCostUsd != null) stats.push(`$${usage.totalCostUsd.toFixed(4)}`);
+  if (usage?.contextWindowUsedTokens != null && usage.contextWindowMaxTokens) {
+    stats.push(`ctx ${Math.round((usage.contextWindowUsedTokens / usage.contextWindowMaxTokens) * 100)}%`);
+  }
+
+  const copy = () => {
+    void copyText(text)
+      .then(() => toast.show(t.copied, { variant: "success" }))
+      .catch(() => toast.error(t.copyFailed));
+  };
+
+  return (
+    <View style={{ marginTop: 2, gap: 3 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 2, paddingVertical: 3 }}>
+        <TooltipIconButton
+          theme={theme}
+          label={t.copy}
+          icon="Copy"
+          iconSize={14}
+          iconColor={theme.colors.foregroundMuted}
+          style={{ padding: 2 }}
+          align="left"
+          onPress={copy}
+        />
+        {stats.length > 0 ? (
+          <TooltipIconButton
+            theme={theme}
+            label={t.stats}
+            icon="BarChart3"
+            iconSize={14}
+            iconColor={theme.colors.foregroundMuted}
+            style={{ padding: 2 }}
+            align="left"
+            onPress={() => setStatsOpen((value) => !value)}
+          />
+        ) : null}
+        {durationMs != null ? (
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: compact ? 10.5 : 11 }}>
+            {t.workedFor(formatDuration(durationMs))}
+          </Text>
+        ) : null}
+      </View>
+      {statsOpen && stats.length > 0 ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, paddingHorizontal: 2 }}>
+          {stats.map((part) => (
+            <Text key={part} style={{ color: theme.colors.foregroundMuted, fontSize: compact ? 10.5 : 11 }}>
+              {part}
+            </Text>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -745,19 +862,19 @@ function QuestionForm({
       disabled={disabled}
       onPress={onPress}
       style={{
-        borderRadius: 7,
+        borderRadius: 8,
         borderWidth: 1,
         borderColor: primary ? theme.colors.accent : theme.colors.border,
         backgroundColor: primary ? theme.colors.accent : "transparent",
         paddingHorizontal: 12,
-        paddingVertical: 5,
+        paddingVertical: 6,
         opacity: disabled ? 0.5 : 1,
       }}
     >
       <Text
         style={{
           color: primary ? theme.colors.accentForeground : theme.colors.foreground,
-          fontSize: 11.5,
+          fontSize: 12,
           fontWeight: "600",
         }}
       >
@@ -769,21 +886,24 @@ function QuestionForm({
   return (
     <View
       style={{
-        borderTopWidth: 1,
-        borderTopColor: theme.colors.border,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        borderLeftWidth: 3,
+        borderLeftColor: theme.colors.statusWarning,
+        borderRadius: 10,
         backgroundColor: theme.colors.surface1,
-        paddingHorizontal: compact ? 10 : 12,
-        paddingVertical: 8,
+        paddingHorizontal: compact ? 11 : 13,
+        paddingVertical: 10,
         gap: 8,
       }}
     >
       {total > 1 ? (
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
           {index + 1} / {total}
         </Text>
       ) : null}
       <View style={{ gap: 6 }}>
-        <Text style={{ color: theme.colors.foreground, fontSize: compact ? 12 : 12.5 }}>
+        <Text style={{ color: theme.colors.foreground, fontSize: compact ? 12.5 : 13, lineHeight: compact ? 18 : 19 }}>
           {q.question}
         </Text>
         {(q.options ?? []).map((option) => {
@@ -814,11 +934,11 @@ function QuestionForm({
                 }}
               />
               <View style={{ flex: 1, gap: 1 }}>
-                <Text style={{ color: theme.colors.foreground, fontSize: compact ? 11.5 : 12 }}>
+                <Text style={{ color: theme.colors.foreground, fontSize: compact ? 12 : 12.5 }}>
                   {option.label}
                 </Text>
                 {option.description ? (
-                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+                  <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5, lineHeight: 17 }}>
                     {option.description}
                   </Text>
                 ) : null}
@@ -829,14 +949,14 @@ function QuestionForm({
         {showOther ? (
           <TextInput
             style={{
-              borderRadius: 7,
+              borderRadius: 8,
               borderWidth: 1,
               borderColor: theme.colors.border,
               backgroundColor: theme.colors.surface2 ?? theme.colors.surface1,
               color: theme.colors.foreground,
-              paddingHorizontal: 8,
-              paddingVertical: 5,
-              fontSize: 11.5,
+              paddingHorizontal: 10,
+              paddingVertical: 8,
+              fontSize: 12,
             }}
             placeholder={t.questionOther}
             placeholderTextColor={theme.colors.foregroundMuted}
@@ -856,15 +976,15 @@ function QuestionForm({
           disabled={responding}
           onPress={() => onRespond({ behavior: "deny" })}
           style={{
-            borderRadius: 7,
+            borderRadius: 8,
             borderWidth: 1,
             borderColor: theme.colors.statusDanger,
             paddingHorizontal: 12,
-            paddingVertical: 5,
+            paddingVertical: 6,
             opacity: responding ? 0.5 : 1,
           }}
         >
-          <Text style={{ color: theme.colors.statusDanger, fontSize: 11.5, fontWeight: "600" }}>
+          <Text style={{ color: theme.colors.statusDanger, fontSize: 12, fontWeight: "600" }}>
             {t.questionClose}
           </Text>
         </Pressable>
@@ -928,8 +1048,11 @@ export function PermissionBanner({
   return (
     <View
       style={{
-        borderTopWidth: 1,
-        borderTopColor: theme.colors.statusWarning,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        borderLeftWidth: 3,
+        borderLeftColor: theme.colors.statusWarning,
+        borderRadius: 10,
         backgroundColor: theme.colors.surface1,
         paddingHorizontal: compact ? 10 : 12,
         paddingVertical: 8,
@@ -937,22 +1060,22 @@ export function PermissionBanner({
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Text style={{ color: theme.colors.statusWarning, fontSize: 12, fontWeight: "600" }}>
+        <Text style={{ color: theme.colors.statusWarning, fontSize: 12.5, fontWeight: "600" }}>
           {t.permissionTitle}
         </Text>
         <View style={{ flex: 1 }} />
         {responding ? (
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>{t.processing}</Text>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>{t.processing}</Text>
         ) : null}
       </View>
-      <Text style={{ color: theme.colors.foreground, fontSize: compact ? 11.5 : 12 }}>
+      <Text style={{ color: theme.colors.foreground, fontSize: compact ? 12 : 12.5, lineHeight: compact ? 18 : 19 }}>
         {request.title ?? request.description ?? request.name ?? t.toolRequest}
       </Text>
       {detailLine ? (
         <Text
           selectable
           numberOfLines={3}
-          style={{ fontFamily: "Menlo", color: theme.colors.foregroundMuted, fontSize: compact ? 10.5 : 11 }}
+          style={{ fontFamily: "Menlo", color: theme.colors.foregroundMuted, fontSize: compact ? 11 : 11.5 }}
         >
           {detailLine}
         </Text>
@@ -967,7 +1090,7 @@ export function PermissionBanner({
               onRespond({ behavior: button.behavior, selectedActionId: button.selectedActionId })
             }
             style={{
-              borderRadius: 7,
+              borderRadius: 8,
               borderWidth: 1,
               borderColor: button.danger ? theme.colors.statusDanger : theme.colors.accent,
               backgroundColor: button.danger ? "transparent" : theme.colors.accent,
@@ -979,7 +1102,7 @@ export function PermissionBanner({
             <Text
               style={{
                 color: button.danger ? theme.colors.statusDanger : theme.colors.accentForeground,
-                fontSize: 11.5,
+                fontSize: 12,
                 fontWeight: "600",
               }}
             >
@@ -1018,49 +1141,25 @@ export const TurnGroupItemView = memo(function TurnGroupItemView({
 
   return (
     <View>
-      <View style={{ borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border, overflow: "hidden" }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          onPress={() => setExpanded((value) => !value)}
-          style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 6 }}
-        >
-          <Icon name="Layers" size={13} color={theme.colors.accent} />
-          <Text
-            numberOfLines={1}
-            style={{
-              color: theme.colors.foregroundMuted,
-              opacity: 0.9,
-              fontSize: compact ? 11.5 : 12,
-              flex: 1,
-            }}
-          >
-            {detail || t.turnGroupWork}
-          </Text>
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 10 }}>
-            {expanded ? t.collapse : t.expand}
-          </Text>
-          <Icon
-            name={expanded ? "ChevronDown" : "ChevronRight"}
-            size={12}
-            color={theme.colors.foregroundMuted}
-          />
-        </Pressable>
-        {expanded ? (
-          <View style={{ paddingHorizontal: 8, paddingBottom: 8, gap: 6 }}>
-            {item.items.map((child) => (
-              <LiveItemView key={child.key} item={child} theme={theme} compact={compact} />
-            ))}
-          </View>
-        ) : null}
-      </View>
+      <DisclosureRow
+        theme={theme}
+        compact={compact}
+        icon="Layers"
+        label={detail || t.turnGroupWork}
+        expanded={expanded}
+        onPress={() => setExpanded((value) => !value)}
+      >
+        {item.items.map((child) => (
+          <LiveItemView key={child.key} item={child} theme={theme} compact={compact} />
+        ))}
+      </DisclosureRow>
       <View
         style={{
           height: 1,
-          marginTop: 8,
-          marginHorizontal: 6,
+          marginTop: 6,
+          marginHorizontal: 2,
           backgroundColor: theme.colors.border,
-          opacity: 0.65,
+          opacity: 0.55,
         }}
       />
     </View>

@@ -13,6 +13,8 @@ export interface UIStrings {
   copy: string;
   copied: string;
   copyFailed: string;
+  stats: string;
+  workedFor: (duration: string) => string;
   expand: string;
   collapse: string;
   expandAll: string;
@@ -32,7 +34,14 @@ export interface UIStrings {
   panelTitle: string;
   noThreads: string;
   moreSessions: string;
+  moreSessionsShort: string;
   openTab: string;
+  backToMain: string;
+  a11ySettings: string;
+  a11yNewThread: string;
+  a11yThreadActions: string;
+  moreActions: string;
+  settings: string;
   willNewThreadShort: string;
 
   emptyTitle: string;
@@ -77,6 +86,7 @@ export interface UIStrings {
   willNewThread: string;
   jumpToBottom: string;
   feedbackIssue: string;
+  feedbackShort: string;
   linkOpenFailed: string;
 
   threadsSheet: string;
@@ -92,6 +102,11 @@ export interface UIStrings {
   modelsSheet: string;
   modelsSheetHint: string;
   modelConfigSheetHint: string;
+  model: string;
+  modelAndRunSettings: string;
+  modelAndRunSettingsHint: string;
+  featureOn: string;
+  featureOff: string;
   modelConfigRemembered: string;
   modelConfigRestored: string;
   searchModels: string;
@@ -118,6 +133,8 @@ export interface UIStrings {
   subagentsStatusAttention: string;
   subagentsArchiveFinished: string;
   subagentsArchiveFinishedBusy: string;
+  subagentsNothingToArchive: string;
+  subagentsProviderHint: string;
   subagentsArchiveRunningConfirm: string;
   subagentsArchive: string;
   subagentsDetach: string;
@@ -173,6 +190,8 @@ export function useT(): UIStrings {
       copy: t("copy"),
       copied: t("copied"),
       copyFailed: t("copyFailed"),
+      stats: t("stats"),
+      workedFor: (duration: string) => t("workedFor", { duration }),
       expand: t("expand"),
       collapse: t("collapse"),
       expandAll: t("expandAll"),
@@ -192,7 +211,14 @@ export function useT(): UIStrings {
       panelTitle: t("panelTitle"),
       noThreads: t("noThreads"),
       moreSessions: t("moreSessions"),
+      moreSessionsShort: t("moreSessionsShort"),
       openTab: t("openTab"),
+      backToMain: t("backToMain"),
+      a11ySettings: t("a11ySettings"),
+      a11yNewThread: t("a11yNewThread"),
+      a11yThreadActions: t("a11yThreadActions"),
+      moreActions: t("moreActions"),
+      settings: t("settings"),
       willNewThreadShort: t("willNewThreadShort"),
 
       emptyTitle: t("emptyTitle"),
@@ -237,6 +263,7 @@ export function useT(): UIStrings {
       willNewThread: t("willNewThread"),
       jumpToBottom: t("jumpToBottom"),
       feedbackIssue: t("feedbackIssue"),
+      feedbackShort: t("feedbackShort"),
       linkOpenFailed: t("linkOpenFailed"),
 
       threadsSheet: t("threadsSheet"),
@@ -252,6 +279,11 @@ export function useT(): UIStrings {
       modelsSheet: t("modelsSheet"),
       modelsSheetHint: t("modelsSheetHint"),
       modelConfigSheetHint: t("modelConfigSheetHint"),
+      model: t("model"),
+      modelAndRunSettings: t("modelAndRunSettings"),
+      modelAndRunSettingsHint: t("modelAndRunSettingsHint"),
+      featureOn: t("featureOn"),
+      featureOff: t("featureOff"),
       modelConfigRemembered: t("modelConfigRemembered"),
       modelConfigRestored: t("modelConfigRestored"),
       searchModels: t("searchModels"),
@@ -278,6 +310,8 @@ export function useT(): UIStrings {
       subagentsStatusAttention: t("subagentsStatusAttention"),
       subagentsArchiveFinished: t("subagentsArchiveFinished"),
       subagentsArchiveFinishedBusy: t("subagentsArchiveFinishedBusy"),
+      subagentsNothingToArchive: t("subagentsNothingToArchive"),
+      subagentsProviderHint: t("subagentsProviderHint"),
       subagentsArchiveRunningConfirm: t("subagentsArchiveRunningConfirm"),
       subagentsArchive: t("subagentsArchive"),
       subagentsDetach: t("subagentsDetach"),

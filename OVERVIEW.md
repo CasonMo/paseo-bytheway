@@ -34,14 +34,20 @@ Each side thread is backed by a temporary agent in the same workspace:
   refreshes; it never waits for the 20-second thread-list poll;
 - The composer renders provider-native controls: Model, Thinking, Mode, and Features. Modes
   come from `listModes`, feature controls from `listFeatures`, and thinking levels from the
-  model catalog. Unsupported controls are hidden automatically;
+  model catalog. Unsupported controls are hidden automatically. Controls stay inline when
+  the composer is wide enough; narrow layouts keep model and send on one row and open the
+  model/run-settings sheet from the model button;
 - **Model settings are remembered by default**: after a successful send or rebuild, the
   effective Mode, thinking level, and Features are stored under `provider/model`. Selecting
   that model again restores them; different models stay independent. Choosing “Follow main”
   does not apply model memory. The setting can be disabled;
-- The **Subagent** pill above the composer shows the active side thread's child count and
-  running state. Open a row to view details; Paseo child agents can be detached or archived,
-  and finished subagents can be cleaned up in one action;
+- The **Subagent** pill floats above the composer and shows the active side thread's child
+  count and running state. Open a row to view details; Paseo child agents can be detached or
+  archived, and finished subagents can be batch-archived. Provider-native subagents are
+  view-only;
+- A **Main session** pill floats beside Subagent and opens the main agent tab;
+- The final assistant message has a footer with copy, usage stats, and the current turn's
+  elapsed time. Historical turns without per-turn usage only expose copy;
 - New threads default to Follow: Mode, Thinking, and Features snapshot the main session when
   the provider/model match; otherwise the target provider/model defaults are used. Existing
   threads update in place without replacing the backing subagent, using Paseo 0.16's
@@ -53,8 +59,8 @@ Each side thread is backed by a temporary agent in the same workspace:
 - Each thread tab has a ✕ that archives that thread in one click;
 - The thread transcript starts with the original user prompt, reconstructed from
   the initial side-agent message so long threads do not lose the question;
-- The bottom hint row links to this repository's GitHub issue form ("Issues & feature
-  requests") — it opens in your system browser and only when you click it;
+- The top-right Issue action opens this repository's GitHub issue form in your system
+  browser only when you click it; icon-only controls show hover tooltips on desktop;
 - On desktop the panel composer sends with Enter and inserts a newline with Shift+Enter
   (same as the main Paseo composer);
 - **Attachments**: the paperclip button picks images or files, and on desktop you can also
