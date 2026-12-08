@@ -235,7 +235,11 @@
     "invalid": "设置数据无效：",
     "saveFailed": "保存失败：",
     "aboutDesc": "不打断主会话的旁路侧聊：实时执行流、多线程、agent 直连上下文。RPC 直连 daemon，转录不落盘。",
-    "aboutVersion": "ByTheWay 侧聊（paseo-bytheway v{{version}}）"
+    "aboutVersion": "ByTheWay 侧聊（paseo-bytheway v{{version}}）",
+    "transcriptRenderer": "会话渲染",
+    "transcriptRendererHint": "宿主时间线直接复用 Paseo 自己的 transcript：Gen-UI 块、宿主工具卡片、审批都和 agent tab 一致。内置则保留插件自己的 transcript（折叠轮次、消息底栏、跳到最新）。",
+    "transcriptBuiltin": "内置（插件）",
+    "transcriptHost": "宿主时间线（Gen-UI）"
   },
   "update": {
     "bannerTitle": "插件有更新",

@@ -235,7 +235,11 @@
     "invalid": "Invalid settings data: ",
     "saveFailed": "Save failed: ",
     "aboutDesc": "Side chats that never disturb the main session: live execution stream, threads, agent-linked context.",
-    "aboutVersion": "ByTheWay (paseo-bytheway v{{version}})"
+    "aboutVersion": "ByTheWay (paseo-bytheway v{{version}})",
+    "transcriptRenderer": "Conversation renderer",
+    "transcriptRendererHint": "Host timeline reuses Paseo's own transcript, so Gen-UI blocks, host tool cards and approvals render exactly as in the agent tab. Built-in keeps the plugin's own transcript (collapsible turns, message footer, jump-to-latest).",
+    "transcriptBuiltin": "Built-in (plugin)",
+    "transcriptHost": "Host timeline (Gen-UI)"
   },
   "update": {
     "bannerTitle": "Plugin update available",

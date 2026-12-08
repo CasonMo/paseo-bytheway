@@ -34,6 +34,7 @@ import {
   type ProviderModeLike,
 } from "../shared/controls";
 import {
+  AgentChat,
   copyText,
   FlatList,
   Icon,
@@ -135,6 +136,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const paseo = usePaseo();
   const toast = useToast();
   const compact = layout.compact;
+  /** 宿主 <AgentChat>（Paseo 0.20.x+）：有它且设置选了「宿主时间线」时，会话交给宿主渲染。 */
+  const HostAgentChat = typeof AgentChat === "function" ? AgentChat : null;
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const keyboardInset = useKeyboardInset(rootRef);
 
@@ -151,6 +154,10 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const experimentalCancel = settingsState.status === "ready" ? settingsState.values.experimentalCancel : true;
   const chatDisplay =
     settingsState.status === "ready" ? settingsState.values.chatDisplay : "collapseTurns";
+  const hostTranscript =
+    HostAgentChat !== null &&
+    settingsState.status === "ready" &&
+    settingsState.values.transcriptRenderer === "host";
   const rememberModelConfig =
     settingsState.status === "ready" ? settingsState.values.rememberModelConfig : true;
   const locale = useLocale();
@@ -2001,6 +2008,10 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
             <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
               {t.stoppedThreadHint}
             </Text>
+          </View>
+        ) : hostTranscript && HostAgentChat ? (
+          <View style={{ flex: 1, minHeight: 0 }}>
+            <HostAgentChat agentId={selected.agentId} hostId={host.id} composer={false} />
           </View>
         ) : (
           <View style={{ flex: 1 }}>

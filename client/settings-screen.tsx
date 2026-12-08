@@ -9,7 +9,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { messages } from "./messages";
-import { CHAT_DISPLAYS, sidekickSettings, type SidekickSettings } from "../shared/settings";
+import { CHAT_DISPLAYS, TRANSCRIPT_RENDERERS, sidekickSettings, type SidekickSettings } from "../shared/settings";
 import { PLUGIN_VERSION } from "../shared/meta";
 
 type FieldKey = keyof SidekickSettings;
@@ -135,6 +135,18 @@ export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           }))}
           onValueChange={(value) =>
             save({ chatDisplay: value as SidekickSettings["chatDisplay"] })
+          }
+        />
+        <SettingsSelect
+          label={t("set.transcriptRenderer")}
+          hint={t("set.transcriptRendererHint")}
+          value={values.transcriptRenderer}
+          options={TRANSCRIPT_RENDERERS.map((value) => ({
+            value,
+            label: value === "host" ? t("set.transcriptHost") : t("set.transcriptBuiltin"),
+          }))}
+          onValueChange={(value) =>
+            save({ transcriptRenderer: value as SidekickSettings["transcriptRenderer"] })
           }
         />
       </SettingsSection>
