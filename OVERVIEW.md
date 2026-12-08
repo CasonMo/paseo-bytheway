@@ -50,7 +50,7 @@ Each side thread is backed by a temporary agent in the same workspace:
   elapsed time. Historical turns without per-turn usage only expose copy;
 - New threads default to Follow: Mode, Thinking, and Features snapshot the main session when
   the provider/model match; otherwise the target provider/model defaults are used. Existing
-  threads update in place without replacing the backing subagent, using Paseo 0.16's
+  threads update in place without replacing the backing subagent, using Paseo 0.20's
   composer/agent control APIs so the change applies immediately;
 - `/fork [prompt]` clones the current session transcript into a new parallel agent;
 - The Command Center can open the ByTheWay panel and its settings;
@@ -73,8 +73,8 @@ Each side thread is backed by a temporary agent in the same workspace:
   in-panel full-size preview. Picking/pasting attachments is
   desktop (web) only for now;
 - While a side chat is answering, the composer shows only Stop (when idle it shows only
-  Send); pressing Enter still interrupts the current answer and starts a fresh turn with
-  the new message (a toast confirms);
+  Send); pressing Enter queues the new message until the current answer finishes by
+  default (a toast confirms), and Settings can switch to interrupting the current answer;
 - Assistant text uses the host Markdown renderer, falling back to plain streamed text when the host renderer is unavailable; the UI language follows the Paseo app language;
 - The panel shows a banner when a newer plugin version is available on GitHub main, including
   the required Paseo version (apply with `paseo plugin update paseo-bytheway` in a terminal).
@@ -96,11 +96,13 @@ Settings → Plugins → ByTheWay 侧聊:
   turn open. Both expand to individual calls; set the same value manually in Paseo's Chat display
 - Attach side agents to the main session as children
 - AI thread titles and the title-generation model
+- Send while running: queue (default) / interrupt
+- Finish/failure notifications and permission-wait notifications
 - Permission policy (follow the main session / ask + auto-deny timeout / auto-allow read-only / deny all)
 - Total concurrency limit and the experimental cancel switch
 
 No account or extra keys are required; the plugin reuses the agent providers configured
-in Paseo. Requires Paseo 0.16.1 or later. The daemon runs on any platform Paseo supports,
+in Paseo. Requires Paseo 0.20.2 or later. The daemon runs on any platform Paseo supports,
 and the interface works on desktop, web, and mobile clients. On the iPad app and touch web
 clients, the composer lifts above the on-screen keyboard while it is open.
 

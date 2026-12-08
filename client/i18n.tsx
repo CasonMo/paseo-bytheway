@@ -78,6 +78,7 @@ export interface UIStrings {
   stop: string;
   stopping: string;
   sentInterruptToast: string;
+  sentQueueToast: string;
   willSendTo: (title: string) => string;
   willSwitchModel: (model: string) => string;
   providerLocked: (provider: string) => string;
@@ -255,6 +256,7 @@ export function useT(): UIStrings {
       stop: t("stop"),
       stopping: t("stopping"),
       sentInterruptToast: t("sentInterruptToast"),
+      sentQueueToast: t("sentQueueToast"),
       willSendTo: (title: string) => t("willSendTo", { title }),
       willSwitchModel: (model: string) => t("willSwitchModel", { model }),
       providerLocked: (provider: string) => t("providerLocked", { provider }),

@@ -8,7 +8,7 @@ export type ChatDisplay = (typeof CHAT_DISPLAYS)[number];
 export const sidekickSettings = defineSettings({
   id: "bytheway-settings",
   scope: "host",
-  version: 5,
+  version: 6,
   schema: z.object({
     // 新线程默认模型；Mode/Thinking/Features 跟随主会话或 provider 默认。
     defaultModel: z.string().default("follow"),
@@ -27,6 +27,9 @@ export const sidekickSettings = defineSettings({
     attachToMain: z.boolean().default(true),
     aiTitles: z.boolean().default(true),
     titleModel: z.string().default("follow"),
+    busySendBehavior: z.enum(["queue", "interrupt"]).default("queue"),
+    notifyOnFinish: z.boolean().default(true),
+    notifyOnPermission: z.boolean().default(true),
 
     // 权限
     permissionPolicy: z.enum(["follow", "ask", "allow-readonly", "deny-all"]).default("follow"),
@@ -52,6 +55,17 @@ export const sidekickSettings = defineSettings({
       }
       if (fromVersion < 5 && next.chatDisplay === undefined) {
         next = { ...next, chatDisplay: "collapseTurns" };
+      }
+      if (fromVersion < 6) {
+        if (next.busySendBehavior === undefined) {
+          next = { ...next, busySendBehavior: "queue" };
+        }
+        if (next.notifyOnFinish === undefined) {
+          next = { ...next, notifyOnFinish: true };
+        }
+        if (next.notifyOnPermission === undefined) {
+          next = { ...next, notifyOnPermission: true };
+        }
       }
       return next;
     }

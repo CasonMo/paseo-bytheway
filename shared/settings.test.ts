@@ -19,4 +19,20 @@ describe("sidekick settings", () => {
     const migrated = sidekickSettings.migrate?.({ defaultModel: "follow" }, 4);
     expect(migrated).toMatchObject({ chatDisplay: "collapseTurns" });
   });
+
+  it("queues busy sends and enables notifications by default", () => {
+    const values = sidekickSettings.schema.parse({});
+    expect(values.busySendBehavior).toBe("queue");
+    expect(values.notifyOnFinish).toBe(true);
+    expect(values.notifyOnPermission).toBe(true);
+  });
+
+  it("adds busy-send and notification defaults when migrating v5 settings", () => {
+    const migrated = sidekickSettings.migrate?.({ defaultModel: "follow" }, 5);
+    expect(migrated).toMatchObject({
+      busySendBehavior: "queue",
+      notifyOnFinish: true,
+      notifyOnPermission: true,
+    });
+  });
 });

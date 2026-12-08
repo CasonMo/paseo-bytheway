@@ -24,7 +24,7 @@
 - 线程目录订阅 Paseo agent 更新实时刷新，列表元数据每 60 秒兜底；服务端批量读取 agent，避免逐线程 refresh；
 - 输入框上方显示侧聊 agent 的 **后台任务**，可一键停止；workspace 侧栏行显示侧聊数量 badge，每个主 agent 的 composer 旁有「侧聊」入口；
 - 新线程默认跟随主会话的 mode、thinking 和 feature 值；模型/provider 不一致时使用目标 provider/model 默认值；
-- 已有线程切换模型、Mode、思考档或功能项会通过 Paseo 0.16 的 composer/agent 控制接口原地更新对应 subagent，毫秒级生效，不更换 agent；
+- 已有线程切换模型、Mode、思考档或功能项会通过 Paseo 0.20 的 composer/agent 控制接口原地更新对应 subagent，毫秒级生效，不更换 agent；
 - `/fork [提示词]`：把当前会话转录克隆为一个新的并行会话；
 - Command Center 可打开「ByTheWay 侧聊」面板与设置页；
 - 线程下拉列表可一键复制该线程的 Agent ID（用于把 agent 交给其它工具）；
@@ -33,7 +33,7 @@
 - 右上角提供本仓库的 GitHub Issue 入口（「提 Issue / 提功能」）——仅在你点击时经系统浏览器打开；桌面端图标按钮支持 hover tooltip；
 - 桌面端底部输入框 Enter 发送、Shift+Enter 换行（与 Paseo 主输入框一致）；
 - **附件**：回形针按钮可选择图片或文件，桌面端也可直接从剪贴板粘贴图片/文件。图片走 Paseo 原生图片通道直达模型；其它文件落盘到插件数据目录后以路径引用，由侧聊 agent 用自己的文件工具读取（与 Paseo 主输入框一致）。每条消息最多 8 个附件、单文件 ≤ 10MB、合计 ≤ 20MB；可以不输文字只发附件。已发送的附件会在消息气泡里回显（图片缩略图、文件名牌），点击缩略图可在面板内放大预览。选择/粘贴附件目前仅桌面（web）端支持；
-- 回答中输入框按钮只显示「停止」（空闲时只显示「发送」）；回答中按 Enter 发送会打断当前回答、按新消息重新开始一轮（toast 提示）；
+- 回答中输入框按钮只显示「停止」（空闲时只显示「发送」）；回答中按 Enter 发送默认排队到当前回答结束后发送（toast 提示），可在设置改为打断当前回答；
 - 正文使用宿主 Markdown 渲染，宿主不可用时自动降级为纯文本，保证回复可见；界面语言跟随 Paseo App 语言；
 - 面板顶部会提示 GitHub main 上是否有新版本及所需 Paseo 版本（需在终端执行 `paseo plugin update paseo-bytheway`）。
 
@@ -48,10 +48,12 @@ Paseo 设置 → 插件 → ByTheWay 侧聊：
 - 聊天显示（完整 / 折叠工具调用 / 折叠轮次，默认折叠轮次）：「折叠工具调用」合并同一 turn 内的连续工具调用；「折叠轮次」把已完成轮次的工作折成一行并保留最后回复，运行中的轮次保持展开；点开可逐个查看；与 Paseo「设置 → 外观 → 聊天显示」手动保持一致
 - 挂到主会话（侧聊 agent 作为子 agent）
 - AI 线程标题开关与标题生成模型
+- 运行中发送：排队（默认）/ 打断
+- 完成/失败通知、权限等待通知
 - 权限策略（跟随主会话 / 询问+超时自动拒绝 / 自动放行只读 / 全部拒绝）
 - 总并发上限与实验性取消开关
 
-无需账号或额外密钥：插件复用 Paseo 已配置的 agent provider。要求 Paseo 0.16.1 或更高版本；daemon 可运行在 Paseo 支持的任意平台，界面在桌面、Web 与移动端可用。iPad 原生应用与触屏 Web 端弹出软键盘时，输入区会自动上抬避开键盘。
+无需账号或额外密钥：插件复用 Paseo 已配置的 agent provider。要求 Paseo 0.20.2 或更高版本；daemon 可运行在 Paseo 支持的任意平台，界面在桌面、Web 与移动端可用。iPad 原生应用与触屏 Web 端弹出软键盘时，输入区会自动上抬避开键盘。
 
 ## 数据与权限
 
@@ -65,7 +67,7 @@ Paseo 设置 → 插件 → ByTheWay 侧聊：
 
 - 线程绑定创建它的 daemon 与主会话；主会话被归档后线程标记为已停止，可「重建并继续」；
 - 线程标题、置顶和被动同步游标写入 agent metadata；插件数据丢失时会从 agent 侧恢复；旧版本没有 metadata 的历史线程仍以注册表为准；
-- 已有线程在同一 Provider 内原地切换模型（Provider 在创建线程时固定，需要其它 Provider 请新开线程）；Mode、思考档和 features 切换同样原地生效，直接调用 Paseo 0.16 的 composer/agent 控制接口，并刷新同一个 subagent 的快照确认实际值；任何切换失败时消息不会发出，面板会显示原因；
+- 已有线程在同一 Provider 内原地切换模型（Provider 在创建线程时固定，需要其它 Provider 请新开线程）；Mode、思考档和 features 切换同样原地生效，直接调用 Paseo 0.20 的 composer/agent 控制接口，并刷新同一个 subagent 的快照确认实际值；任何切换失败时消息不会发出，面板会显示原因；
 - AI 标题生成与实验性取消会短暂创建一个 `background: true` 的辅助 agent（用后即自动归档，不会出现在默认列表、tab、父 subagent track 或通知中）；
 - 同一时刻运行中的侧聊受并发上限约束；运行中的线程过多时新请求会被拒绝并提示。
 - Provider 原生 subagent 的详情页由 Paseo 主面板提供；宿主尚未暴露 provider subagent 深链时，点击此类行会先打开父侧聊会话，再从主面板的 Subagents 胶囊进入详情。Paseo 子 agent 可直接打开。

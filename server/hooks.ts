@@ -1,12 +1,19 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import type { SidekickSettings } from "../shared/settings";
-import { findThreadByAgentId } from "./registry";
+import { notificationContent, shouldNotifyPermission } from "../shared/notification-policy";
+import type { ThreadRecord } from "../shared/types";
+import { ensureLoaded, findThreadByAgentId } from "./registry";
 
 const timers = new Set<ReturnType<typeof setTimeout>>();
 
 function permissionKind(request: { detail?: unknown; kind?: string }): "read" | "write" {
   const type = (request.detail as { type?: string } | undefined)?.type;
   return type === "read" || type === "search" ? "read" : "write";
+}
+
+async function threadForAgent(agentId: string): Promise<ThreadRecord | undefined> {
+  await ensureLoaded();
+  return findThreadByAgentId(agentId);
 }
 
 /**
@@ -20,10 +27,10 @@ export function registerPermissionAutoHandlers(
   server: PluginServerContext,
   readSettings: () => Promise<SidekickSettings>,
 ): () => void {
-  server.on("agent.permission_requested", async (event, { paseo }) => {
+  const dispose = server.addHook("agent.permission.before", async (event, { paseo }) => {
     try {
       const agentId = event.agent.id;
-      if (!findThreadByAgentId(agentId)) return; // 只处理本插件的侧聊 agent
+      if (!(await threadForAgent(agentId))) return; // 只处理本插件的侧聊 agent
 
       const settings = await readSettings();
       if (settings.permissionPolicy === "follow") return;
@@ -71,7 +78,77 @@ export function registerPermissionAutoHandlers(
   });
 
   return () => {
+    dispose();
     for (const timer of timers) clearTimeout(timer);
     timers.clear();
+  };
+}
+
+/** 侧聊完成/失败/等待权限时发送系统通知；点击后由客户端打开对应面板线程。 */
+export function registerNotificationHooks(
+  server: PluginServerContext,
+  readSettings: () => Promise<SidekickSettings>,
+): () => void {
+  const disposeTurn = server.addHook("agent.turn.after", async (event, { paseo }) => {
+    try {
+      if (event.outcome.kind === "canceled") return;
+      const settings = await readSettings();
+      if (!settings.notifyOnFinish) return;
+      const thread = await threadForAgent(event.agent.id);
+      if (!thread || thread.state !== "open") return;
+      const queued = await paseo.agents
+        .ref(event.agent.id)
+        .queue.list()
+        .catch(() => null);
+      if (queued && queued.items.length > 0) return;
+      const failed = event.outcome.kind === "failed";
+      const content = notificationContent(failed ? "failed" : "finished", thread.title);
+      await server.notifications
+        .send({
+          ...content,
+          key: `bytheway:turn:${thread.id}:${event.turnId ?? Date.now()}`,
+          open: { type: "agent", agentId: thread.agentId },
+          data: {
+            workspaceId: thread.workspaceId,
+            mainAgentId: thread.mainAgentId,
+            threadId: thread.id,
+            agentId: thread.agentId,
+          },
+        })
+        .catch((error) => console.error("[bytheway] finish notification failed", error));
+    } catch (error) {
+      console.error("[bytheway] finish notification hook failed", error);
+    }
+  });
+
+  const disposePermission = server.addHook("agent.permission.before", async (event) => {
+    try {
+      const settings = await readSettings();
+      const thread = await threadForAgent(event.agent.id);
+      if (!thread || thread.state !== "open") return;
+      const kind = permissionKind(event.request);
+      if (!shouldNotifyPermission(settings, kind)) return;
+      const content = notificationContent("permission", thread.title);
+      await server.notifications
+        .send({
+          ...content,
+          key: `bytheway:permission:${thread.id}:${event.request.id}`,
+          open: { type: "agent", agentId: thread.agentId },
+          data: {
+            workspaceId: thread.workspaceId,
+            mainAgentId: thread.mainAgentId,
+            threadId: thread.id,
+            agentId: thread.agentId,
+          },
+        })
+        .catch((error) => console.error("[bytheway] permission notification failed", error));
+    } catch (error) {
+      console.error("[bytheway] permission notification hook failed", error);
+    }
+  });
+
+  return () => {
+    disposeTurn();
+    disposePermission();
   };
 }

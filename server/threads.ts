@@ -1,7 +1,7 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { randomUUID } from "node:crypto";
 import { PROMPT_MARKERS } from "../shared/prompt-markers";
-import type { TextAttachment, ThreadRuntimeStatus } from "../shared/contracts";
+import type { ThreadRuntimeStatus } from "../shared/contracts";
 import {
   attachmentFallbackText,
   splitUserAttachments,
@@ -215,7 +215,7 @@ export interface AskResult {
   threadId: string;
   agentId: string;
   created: boolean;
-  /** 实际生效的发送方式：send=普通发送，interrupt=打断了运行中的回答。 */
+  /** 实际生效的发送方式：send=普通发送，queue=排队，interrupt=打断了运行中的回答。 */
   behavior: AppliedBehavior;
   /** 实际使用的模型控制项；仅由 RPC 层决定是否写入模型配置记忆。 */
   effectiveConfig: EffectiveAgentConfig;
@@ -334,8 +334,8 @@ async function continueThread(
   }
 
   const busy = agent.status === "running";
-  // 运行中不再报错：直接打断当前回答并发送。
-  const behavior = resolveSendBehavior(busy);
+  // 运行中按设置排队，或打断当前回答后发送。
+  const behavior = resolveSendBehavior(busy, settings.busySendBehavior);
 
   const attachments: OutgoingAttachment[] = [];
   if (contextMode.passive) {
@@ -888,81 +888,6 @@ export async function cancelThread(
     return { requested: false, note: `辅助取消发起失败：${message(error)}` };
   }
   return { requested: true, note: "已发起取消请求（实验性）；5 秒未生效请在标签页中停止" };
-}
-
-export async function sendToMain(
-  paseo: PaseoApi,
-  threadId: string,
-  text: string,
-  behavior: "auto" | "steer" | "send",
-): Promise<{ behavior: "steer" | "send" }> {
-  await registry.ensureLoaded();
-  const thread = registry.getThread(threadId);
-  if (!thread) throw new Error("线程不存在");
-  const snapshot = await paseo.agents.ref(thread.mainAgentId).refresh();
-  const running = snapshot?.agent.status === "running";
-  const useSteer = behavior === "steer" || (behavior === "auto" && running);
-  await paseo.agents.ref(thread.mainAgentId).send(text, useSteer ? { activeTurnBehavior: "steer" } : undefined);
-  return { behavior: useSteer ? "steer" : "send" };
-}
-
-export interface PreviewResult {
-  contextMode: "linked" | "passive";
-  toolsAvailable: boolean;
-  systemPrompt: string;
-  messageText: string;
-  attachments: TextAttachment[];
-}
-
-export async function previewContext(
-  paseo: PaseoApi,
-  settings: SidekickSettings,
-  input: { mainAgentId: string; mode: ThreadMode; question: string },
-): Promise<PreviewResult> {
-  const contextMode = await resolveContextMode(paseo, settings);
-  const systemPrompt = buildSystemPrompt({
-    mainAgentId: input.mainAgentId,
-    mode: input.mode,
-    toolsAvailable: contextMode.toolsAvailable,
-    passive: contextMode.passive,
-  });
-  const attachments: TextAttachment[] = [];
-  try {
-    if (contextMode.passive) {
-      const tail = await fetchTranscriptTail(paseo, input.mainAgentId);
-      attachments.push(
-        textAttachment(
-          "主会话上下文快照.md",
-          buildSnapshotText(tail, {
-            messages: PASSIVE_SNAPSHOT_MESSAGES,
-            includeDigest: settings.includeActionDigest,
-            budget: PASSIVE_SNAPSHOT_BUDGET,
-            passive: true,
-          }),
-        ),
-      );
-    } else if (settings.snapshotDepth > 0) {
-      const tail = await fetchTranscriptTail(paseo, input.mainAgentId);
-      attachments.push(
-        textAttachment(
-          "主会话上下文快照.md",
-          buildSnapshotText(tail, {
-            messages: settings.snapshotDepth,
-            includeDigest: settings.includeActionDigest,
-          }),
-        ),
-      );
-    }
-  } catch {
-    // 预览失败时仅返回提示词部分
-  }
-  return {
-    contextMode: contextMode.passive ? "passive" : "linked",
-    toolsAvailable: contextMode.toolsAvailable,
-    systemPrompt,
-    messageText: input.question,
-    attachments,
-  };
 }
 
 /** 清扫：有 sidekick 标签但注册表无记录的孤儿 agent（非 running）。 */

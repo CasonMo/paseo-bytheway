@@ -1,6 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
-  contextPreview,
   modelConfigsList,
   threadsArchive,
   threadsAsk,
@@ -10,15 +9,13 @@ import {
   threadsRebuild,
   threadsRemove,
   threadsRename,
-  threadsSendToMain,
-  threadsSummary,
   updateCheck,
   uploadsForMessage,
 } from "./shared/contracts";
 import { sidekickSettings, type SidekickSettings } from "./shared/settings";
 import { toThreadView } from "./shared/types";
 import type { EffectiveAgentConfig } from "./shared/model-configs";
-import { registerPermissionAutoHandlers } from "./server/hooks";
+import { registerNotificationHooks, registerPermissionAutoHandlers } from "./server/hooks";
 import {
   ensureLoaded as ensureModelConfigsLoaded,
   flushSave as flushModelConfigsSave,
@@ -30,14 +27,12 @@ import {
   archiveThread,
   askThread,
   cancelThread,
-  previewContext,
   rebuildThread,
   reapOrphans,
   refreshThreadStates,
   removeThread,
   renameThread,
   pinThread,
-  sendToMain,
 } from "./server/threads";
 import { checkUpdate } from "./server/update";
 import { readMessageAttachments } from "./server/uploads";
@@ -68,6 +63,7 @@ export default function contribute(server: PluginServerContext) {
   };
 
   const disposePermissionHooks = registerPermissionAutoHandlers(server, readSettings);
+  const disposeNotificationHooks = registerNotificationHooks(server, readSettings);
 
   let reaped = false;
   const reapOnce = (paseo: Parameters<typeof reapOrphans>[0]) => {
@@ -90,30 +86,6 @@ export default function contribute(server: PluginServerContext) {
       threads: listThreads(input.mainAgentId).map(toThreadView),
       threadStatuses,
     };
-  });
-
-  server.handle(threadsSummary, async (_input, { paseo }) => {
-    const workspaces: Record<
-      string,
-      { total: number; running: number; attention: number }
-    > = {};
-    try {
-      const listing = await paseo.agents.list({
-        filter: { labels: { sidekick: "1" }, includeArchived: false },
-      });
-      for (const entry of listing.entries) {
-        const agent = entry.agent;
-        const workspaceId = agent.workspaceId;
-        if (!workspaceId) continue;
-        const bucket = (workspaces[workspaceId] ??= { total: 0, running: 0, attention: 0 });
-        bucket.total += 1;
-        if (agent.status === "running") bucket.running += 1;
-        if (agent.requiresAttention) bucket.attention += 1;
-      }
-    } catch {
-      // 摘要失败时返回空表，不影响侧栏
-    }
-    return { workspaces };
   });
 
   server.handle(modelConfigsList, async () => {
@@ -179,23 +151,11 @@ export default function contribute(server: PluginServerContext) {
     return cancelThread(paseo, input.threadId);
   });
 
-  server.handle(threadsSendToMain, async (input, { paseo }) => {
-    return sendToMain(paseo, input.threadId, input.text, input.behavior);
-  });
-
-  server.handle(contextPreview, async (input, { paseo }) => {
-    const values = await readSettings();
-    return previewContext(paseo, values, {
-      mainAgentId: input.mainAgentId,
-      mode: input.mode,
-      question: input.question,
-    });
-  });
-
   server.handle(updateCheck, async () => checkUpdate());
 
   return () => {
     disposePermissionHooks();
+    disposeNotificationHooks();
     void flushSave().catch(() => {});
     void flushModelConfigsSave().catch(() => {});
   };

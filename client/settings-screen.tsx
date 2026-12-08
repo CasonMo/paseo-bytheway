@@ -187,6 +187,33 @@ export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           initialValue={values.titleModel}
           onChangeText={(text) => saveText("titleModel", text)}
         />
+        <SettingsSelect
+          label={t("set.busySend")}
+          hint={t("set.busySendHint")}
+          value={values.busySendBehavior}
+          options={[
+            { label: t("set.busyQueue"), value: "queue" },
+            { label: t("set.busyInterrupt"), value: "interrupt" },
+          ]}
+          onValueChange={(value) =>
+            save({ busySendBehavior: value as SidekickSettings["busySendBehavior"] })
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection title={t("set.notifications")}>
+        <SettingsSwitch
+          label={t("set.notifyFinish")}
+          hint={t("set.notifyFinishHint")}
+          value={values.notifyOnFinish}
+          onValueChange={(value) => save({ notifyOnFinish: value })}
+        />
+        <SettingsSwitch
+          label={t("set.notifyPermission")}
+          hint={t("set.notifyPermissionHint")}
+          value={values.notifyOnPermission}
+          onValueChange={(value) => save({ notifyOnPermission: value })}
+        />
       </SettingsSection>
 
       <SettingsSection title={t("set.permissions")}>

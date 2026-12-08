@@ -57,14 +57,6 @@ export const rememberedModelConfigSchema = z.object({
 });
 export type RememberedModelConfigView = z.infer<typeof rememberedModelConfigSchema>;
 
-export const textAttachmentSchema = z.object({
-  type: z.literal("text"),
-  mimeType: z.string(),
-  title: z.string(),
-  text: z.string(),
-});
-export type TextAttachment = z.infer<typeof textAttachmentSchema>;
-
 /** 用户随提问上传的图片/文件（base64 传输；图片走 images 通道，文件落盘后路径引用）。 */
 export const userAttachmentSchema = z
   .object({
@@ -96,21 +88,6 @@ export const threadsList = defineRpc({
   output: z.object({
     threads: z.array(threadViewSchema),
     threadStatuses: z.record(z.string(), threadRuntimeStatusSchema),
-  }),
-});
-
-export const threadsSummary = defineRpc({
-  name: "bytheway.threads.summary",
-  input: z.object({}),
-  output: z.object({
-    workspaces: z.record(
-      z.string(),
-      z.object({
-        total: z.number().int().nonnegative(),
-        running: z.number().int().nonnegative(),
-        attention: z.number().int().nonnegative(),
-      }),
-    ),
   }),
 });
 
@@ -151,8 +128,8 @@ export const threadsAsk = defineRpc({
     threadId: z.string(),
     agentId: z.string(),
     created: z.boolean(),
-    /** 实际生效的发送方式：send=普通发送，interrupt=打断了运行中的回答。 */
-    behavior: z.enum(["send", "interrupt"]),
+    /** 实际生效的发送方式：send=普通发送，queue=排队，interrupt=打断了运行中的回答。 */
+    behavior: z.enum(["send", "queue", "interrupt"]),
   }),
 });
 
@@ -218,33 +195,6 @@ export const threadsCancel = defineRpc({
   output: z.object({
     requested: z.boolean(),
     note: z.string(),
-  }),
-});
-
-export const threadsSendToMain = defineRpc({
-  name: "bytheway.threads.send-to-main",
-  input: z.object({
-    threadId: z.string().min(1),
-    text: z.string().trim().min(1).max(20000),
-    behavior: z.enum(["auto", "steer", "send"]).default("auto"),
-  }),
-  output: z.object({ behavior: z.enum(["steer", "send"]) }),
-});
-
-export const contextPreview = defineRpc({
-  name: "bytheway.context.preview",
-  input: z.object({
-    mainAgentId: z.string().min(1),
-    threadId: z.string().min(1).optional(),
-    mode: threadModeSchema.default("ask"),
-    question: z.string().max(8000).default(""),
-  }),
-  output: z.object({
-    contextMode: z.enum(["linked", "passive"]),
-    toolsAvailable: z.boolean(),
-    systemPrompt: z.string(),
-    messageText: z.string(),
-    attachments: z.array(textAttachmentSchema),
   }),
 });
 

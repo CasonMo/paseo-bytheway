@@ -33,7 +33,16 @@ import {
   type ProviderFeatureLike,
   type ProviderModeLike,
 } from "../shared/controls";
-import { copyText, FlatList, Icon, openExternalUrl, ScrollView, TextInput, useToast } from "./host-ui";
+import {
+  copyText,
+  FlatList,
+  Icon,
+  openExternalUrl,
+  ProviderIcon,
+  ScrollView,
+  TextInput,
+  useToast,
+} from "./host-ui";
 import { TooltipIconButton } from "./tooltip-icon-button";
 import {
   AttachmentError,
@@ -1130,8 +1139,12 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       await refresh();
       setSelectedId(result.threadId);
       void loadModelConfigs();
-      if ("behavior" in result && result.behavior === "interrupt") {
-        toast.show(t.sentInterruptToast, { variant: "info" });
+      if ("behavior" in result) {
+        if (result.behavior === "interrupt") {
+          toast.show(t.sentInterruptToast, { variant: "info" });
+        } else if (result.behavior === "queue") {
+          toast.show(t.sentQueueToast, { variant: "info" });
+        }
       }
     } catch (error) {
       setSendError(messageOf(error));
@@ -2239,6 +2252,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               }
             }}
           >
+            {targetProvider ? <ProviderIcon provider={targetProvider} size={12} /> : null}
             <Text numberOfLines={1} ellipsizeMode="tail" style={styles.modelChipText}>
               {currentModelLabel}
             </Text>
@@ -2542,6 +2556,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                     style={[styles.chip, active ? { borderColor: theme.colors.accent } : null]}
                     onPress={() => setPickerProvider(entry.id)}
                   >
+                    <ProviderIcon provider={entry.id} size={12} />
                     <Text style={{ color: active ? theme.colors.accent : theme.colors.foregroundMuted, fontSize: 11 }}>
                       {entry.label}
                     </Text>
@@ -2597,6 +2612,9 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                 }}
               >
                 <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  {effectivePickerProvider ? (
+                    <ProviderIcon provider={effectivePickerProvider} size={12} />
+                  ) : null}
                   <Text
                     numberOfLines={1}
                     style={{ color: theme.colors.foreground, fontSize: 12.5, flexShrink: 1 }}

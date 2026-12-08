@@ -3,8 +3,8 @@
  *
  * 覆盖：侧聊正在回答时发送消息
  *   - 不再抛「侧聊正在回答中」
- *   - 行为为 interrupt：当前回合被打断，新消息作为新一轮发出
- *   - 0.16 的后台任务可能让旧工具继续运行，只要求它最终离开 running
+ *   - 默认行为为 queue：新消息进入 host 队列，当前回合结束后才发出
+ *   - 当前回合的旧工具最终离开 running
  *
  * 注意：本脚本与 daemon 内插件进程各自持有注册表内存副本；
  * 跑完后建议执行 `paseo plugin reload paseo-bytheway` 让 daemon 侧重读注册表。
@@ -75,7 +75,12 @@ async function main(): Promise<void> {
     candidates[0]
   )?.agent;
   if (!main) throw new Error("no main agent");
-  const settings = sidekickSettings.schema.parse({ attachToMain: false, snapshotDepth: 0, aiTitles: false });
+  const settings = sidekickSettings.schema.parse({
+    attachToMain: false,
+    snapshotDepth: 0,
+    aiTitles: false,
+    busySendBehavior: "queue",
+  });
 
   // Build 线程：让 agent 跑一条长命令，制造稳定的「运行中」窗口
   const first = await askThread(client, settings, {
@@ -92,23 +97,23 @@ async function main(): Promise<void> {
     const beforeRows = (await toolRows(handle)).filter((entry) => entry.status === "running");
     console.log(`[1] running, tools=${beforeRows.map((entry) => `${entry.name}:${entry.status}`).join(",")}`);
 
-    // 运行中发送：应直接打断当前回合并把新消息作为新一轮发出
+    // 运行中发送：应排队，当前回合结束后再把新消息作为新一轮发出
     const sent = await askThread(client, settings, {
       mainAgentId: main.id,
-      question: "打断标记-INTERRUPT",
+      question: "排队标记-QUEUE",
       mode: "work",
       target: { kind: "continue", threadId: first.threadId },
     });
     console.log(`[2] behavior=${sent.behavior}`);
-    if (sent.behavior !== "interrupt") {
-      throw new Error(`运行中应走 interrupt，实际 ${sent.behavior}`);
+    if (sent.behavior !== "queue") {
+      throw new Error(`运行中应走 queue，实际 ${sent.behavior}`);
     }
 
-    const landed = await waitUserMessage(handle, "打断标记-INTERRUPT", 20_000);
+    const landed = await waitUserMessage(handle, "排队标记-QUEUE", 60_000);
     console.log(`[3] message in transcript=${landed}`);
-    if (!landed) throw new Error("新消息未进入转录");
+    if (!landed) throw new Error("排队消息未进入转录");
 
-    // 0.16 会把被打断的 shell 留给后台任务，因此只要求旧工具最终离开 running。
+    // 只要求旧工具最终离开 running。
     let rows: ToolRow[] = [];
     const started = Date.now();
     while (Date.now() - started < 60_000) {

@@ -4,6 +4,7 @@ import { SidekickWorkspaceBadge } from "./entrypoints";
 import { messages } from "./messages";
 import { requestNewThread, requestThreadFocus } from "./panel-focus";
 import { SidekickPanel } from "./panel";
+import { disposeSidekickCounts } from "./sidekick-counts";
 import { SidekickSettingsScreen } from "./settings-screen";
 
 function newRequestId(): string {
@@ -78,13 +79,41 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
   cleanups.push(unsubscribePills);
 
   cleanups.push(
-    context.addWorkspacePanel({
+    context.addAgentPanel({
       id: "bytheway",
       title: messages.message("panelTitle"),
       icon: "MessagesSquare",
-      context: "agent",
       locations: ["explorer", "workspace"],
       Component: SidekickPanel,
+    }),
+  );
+
+  cleanups.push(
+    context.onNotificationOpen(({ event, navigation }) => {
+      const data = event.data ?? {};
+      const workspaceId = typeof data.workspaceId === "string" ? data.workspaceId : null;
+      const mainAgentId = typeof data.mainAgentId === "string" ? data.mainAgentId : null;
+      const threadId = typeof data.threadId === "string" ? data.threadId : null;
+      const agentId = typeof data.agentId === "string" ? data.agentId : null;
+      if (!workspaceId || !mainAgentId) return;
+      if (threadId) requestThreadFocus({ mainAgentId, threadId });
+      try {
+        context.workspaceLayout(workspaceId).open(
+          { panelId: "bytheway", params: { agentId: mainAgentId } },
+          { placement: { type: "explorer" } },
+        );
+      } catch {
+        try {
+          context.openPanel("bytheway", { location: "explorer", workspaceId, agentId: mainAgentId });
+        } catch {
+          if (agentId) navigation.openAgent({ agentId });
+        }
+      }
+      try {
+        navigation.openWorkspace({ workspaceId });
+      } catch {
+        // 同上：客户端无法定位 workspace 时不阻塞通知处理。
+      }
     }),
   );
 
@@ -210,6 +239,7 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
   return () => {
     for (const dispose of cleanups) dispose();
     for (const agentId of [...pills.keys()]) removePill(agentId);
+    disposeSidekickCounts();
     client = null;
   };
 }

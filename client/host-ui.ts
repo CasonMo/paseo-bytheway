@@ -2,6 +2,7 @@
 export {
   Modal,
   Icon,
+  ProviderIcon,
   Markdown,
   StreamedText,
   useToast,
