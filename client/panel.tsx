@@ -1838,6 +1838,16 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                   onPress={() => navigation?.openAgent({ agentId: selected.agentId })}
                 />
               ) : null}
+              <TooltipIconButton
+                theme={theme}
+                label={t.settings}
+                icon="Settings"
+                iconSize={13}
+                style={styles.iconButton}
+                placement="bottom"
+                align="right"
+                onPress={openPluginSettings}
+              />
               <Pressable
                 accessibilityRole="link"
                 accessibilityLabel={t.feedbackIssue}
@@ -1856,16 +1866,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                   {compact ? t.feedbackShort : t.feedbackIssue}
                 </Text>
               </Pressable>
-              <TooltipIconButton
-                theme={theme}
-                label={t.settings}
-                icon="Settings"
-                iconSize={13}
-                style={styles.iconButton}
-                placement="bottom"
-                align="right"
-                onPress={openPluginSettings}
-              />
             </>
           ) : (
             <View style={{ position: "relative" }}>
@@ -1908,17 +1908,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                     </Pressable>
                   ) : null}
                   <Pressable
-                    accessibilityRole="link"
-                    style={styles.headerMenuItem}
-                    onPress={() => {
-                      setHeaderMenuOpen(false);
-                      openFeedback();
-                    }}
-                  >
-                    <Icon name="MessageSquare" size={13} color={theme.colors.foregroundMuted} />
-                    <Text style={styles.headerMenuItemText}>{t.feedbackIssue}</Text>
-                  </Pressable>
-                  <Pressable
                     accessibilityRole="button"
                     style={styles.headerMenuItem}
                     onPress={() => {
@@ -1928,6 +1917,17 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                   >
                     <Icon name="Settings" size={13} color={theme.colors.foregroundMuted} />
                     <Text style={styles.headerMenuItemText}>{t.settings}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="link"
+                    style={styles.headerMenuItem}
+                    onPress={() => {
+                      setHeaderMenuOpen(false);
+                      openFeedback();
+                    }}
+                  >
+                    <Icon name="MessageSquare" size={13} color={theme.colors.foregroundMuted} />
+                    <Text style={styles.headerMenuItemText}>{t.feedbackIssue}</Text>
                   </Pressable>
                 </View>
               ) : null}
