@@ -1,33 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { sidekickSettings, TRANSCRIPT_RENDERER_META, TRANSCRIPT_RENDERERS } from "./settings";
+import { sidekickSettings } from "./settings";
 
 describe("sidekick settings", () => {
   it("remembers model configs by default", () => {
     expect(sidekickSettings.schema.parse({}).rememberModelConfig).toBe(true);
   });
 
-  it("collapses tool calls by default", () => {
-    expect(sidekickSettings.schema.parse({}).chatDisplay).toBe("collapseTurns");
-  });
-
-  it("uses the built-in transcript by default", () => {
-    expect(sidekickSettings.schema.parse({}).transcriptRenderer).toBe("builtin");
-  });
-
-  it("keeps renderer metadata in sync with the enum", () => {
-    expect(Object.keys(TRANSCRIPT_RENDERER_META).sort()).toEqual([...TRANSCRIPT_RENDERERS].sort());
-    expect(TRANSCRIPT_RENDERER_META.builtin.host).toBe(false);
-    expect(TRANSCRIPT_RENDERER_META.host.host).toBe(true);
-  });
-
   it("enables model config memory when migrating older settings", () => {
     const migrated = sidekickSettings.migrate?.({ defaultModel: "follow" }, 3);
     expect(migrated).toMatchObject({ rememberModelConfig: true });
-  });
-
-  it("adds the default chat display when migrating v4 settings", () => {
-    const migrated = sidekickSettings.migrate?.({ defaultModel: "follow" }, 4);
-    expect(migrated).toMatchObject({ chatDisplay: "collapseTurns" });
   });
 
   it("queues busy sends and enables notifications by default", () => {
@@ -46,13 +27,13 @@ describe("sidekick settings", () => {
     });
   });
 
-  it("adds the built-in transcript default when migrating v6 settings", () => {
-    const migrated = sidekickSettings.migrate?.({ defaultModel: "follow" }, 6);
-    expect(migrated).toMatchObject({ transcriptRenderer: "builtin" });
-  });
-
-  it("keeps an explicit transcript renderer when migrating", () => {
-    const migrated = sidekickSettings.migrate?.({ transcriptRenderer: "host" }, 6);
-    expect(migrated).toMatchObject({ transcriptRenderer: "host" });
+  it("drops removed transcript settings when migrating v7 settings", () => {
+    const migrated = sidekickSettings.migrate?.(
+      { chatDisplay: "collapseTurns", transcriptRenderer: "host", defaultModel: "follow" },
+      7,
+    );
+    expect(migrated).not.toHaveProperty("chatDisplay");
+    expect(migrated).not.toHaveProperty("transcriptRenderer");
+    expect(migrated).toMatchObject({ defaultModel: "follow" });
   });
 });

@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "@getpaseo/plugin/client";
 import { messages } from "./messages";
-import type { ToolGroupCounts } from "./transcript/tool-groups";
 
 export type { PluginMessage } from "@getpaseo/plugin/client";
 export { messages };
@@ -47,6 +46,7 @@ export interface UIStrings {
   emptyTitle: string;
   emptyBody: string;
   emptyTranscript: string;
+  agentChatUnavailable: string;
   thinking: string;
   thinkingLabel: string;
   thinkingFollow: string;
@@ -167,8 +167,6 @@ export interface UIStrings {
   toolCompleted: string;
   toolFailed: string;
   toolCanceled: string;
-  turnGroupWork: string;
-  toolGroupSummary: (counts: ToolGroupCounts) => string;
   backgroundTasks: (count: number) => string;
   sideChatComposerAction: string;
   sideChatBadge: (count: number) => string;
@@ -225,6 +223,7 @@ export function useT(): UIStrings {
       emptyTitle: t("emptyTitle"),
       emptyBody: t("emptyBody"),
       emptyTranscript: t("emptyTranscript"),
+      agentChatUnavailable: t("agentChatUnavailable"),
       thinking: t("thinking"),
       thinkingLabel: t("thinkingLabel"),
       thinkingFollow: t("thinkingFollow"),
@@ -345,36 +344,6 @@ export function useT(): UIStrings {
       toolCompleted: t("toolCompleted"),
       toolFailed: t("toolFailed"),
       toolCanceled: t("toolCanceled"),
-      turnGroupWork: t("turnGroupWork"),
-      toolGroupSummary: (counts) => {
-        const parts: string[] = [];
-        if (counts.editedFiles > 0) {
-          parts.push(t("toolGroupEditedFiles", { count: counts.editedFiles }));
-        }
-        if (counts.commands > 0) {
-          parts.push(t("toolGroupCommands", { count: counts.commands }));
-        }
-        if (counts.readFiles > 0) {
-          parts.push(t("toolGroupReadFiles", { count: counts.readFiles }));
-        }
-        if (counts.searches > 0) {
-          parts.push(t("toolGroupSearches", { count: counts.searches }));
-        }
-        if (counts.otherTools > 0) {
-          parts.push(t("toolGroupOtherTools", { count: counts.otherTools }));
-        }
-        if (parts.length === 0) {
-          return t("toolGroupFallback", { count: counts.total });
-        }
-        const conjunction = t("toolGroupAnd");
-        const joined =
-          parts.length === 1
-            ? parts[0]!
-            : parts.length === 2
-              ? `${parts[0]} ${conjunction} ${parts[1]}`
-              : `${parts.slice(0, -1).join(", ")}, ${conjunction} ${parts.at(-1)}`;
-        return joined.charAt(0).toUpperCase() + joined.slice(1);
-      },
       backgroundTasks: (count: number) => t("backgroundTasks", { count }),
       sideChatComposerAction: t("sideChatComposerAction"),
       sideChatBadge: (count: number) => t("sideChatBadge", { count }),

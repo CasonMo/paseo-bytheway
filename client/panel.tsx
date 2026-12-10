@@ -17,7 +17,7 @@ import {
 } from "../shared/contracts";
 import { PLUGIN_VERSION } from "../shared/meta";
 import { modelConfigKey, resolveRememberedModelConfig } from "../shared/model-configs";
-import { sidekickSettings, TRANSCRIPT_RENDERER_META } from "../shared/settings";
+import { sidekickSettings } from "../shared/settings";
 import {
   resolveThinkingRequest,
   thinkingChoiceForModelTarget,
@@ -36,7 +36,6 @@ import {
 import {
   AgentChat,
   copyText,
-  FlatList,
   Icon,
   openExternalUrl,
   ProviderIcon,
@@ -61,7 +60,6 @@ import {
   type UserAttachment,
 } from "../shared/attachments";
 import { OverlaySheet } from "./overlay";
-import { onImagePreviewRequest, type ImagePreviewRequest } from "./image-preview";
 import { localizeServerMessage, useLocale, useT } from "./i18n";
 import {
   onNewThreadRequest,
@@ -70,15 +68,12 @@ import {
   takePendingNewThread,
   takePendingThreadFocus,
 } from "./panel-focus";
-import { bottomOffset, nextScrollFollow } from "./scroll-follow";
 import { useKeyboardInset } from "./use-keyboard-inset";
 import { openSidekickSettings } from "./ui-registration";
 import { useThreadStream } from "./live/store";
 import { SubagentPill } from "./subagents/SubagentPill";
 import type { SubagentRow } from "./subagents/model";
 import { useSidekickSubagents } from "./subagents/use-subagents";
-import { AssistantMessageFooter, LiveItemView, PermissionBanner, TurnStatusLine } from "./transcript/items";
-import { groupToolCalls } from "./transcript/tool-groups";
 
 /** 反馈入口：GitHub 新建 issue（提问题 / 提功能）。 */
 const FEEDBACK_URL = "https://github.com/CasonMo/paseo-bytheway/issues/new";
@@ -136,8 +131,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const paseo = usePaseo();
   const toast = useToast();
   const compact = layout.compact;
-  /** 宿主 <AgentChat>（Paseo 0.20.x+）：有它且设置选了 AgentChat 模式时，会话和输入框都交给宿主。 */
-  const HostAgentChat = typeof AgentChat === "function" ? AgentChat : null;
+  /** 宿主 <AgentChat>（Paseo 0.20.x+）：会话固定交给宿主渲染。 */
+  const AgentChatView = typeof AgentChat === "function" ? AgentChat : null;
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const keyboardInset = useKeyboardInset(rootRef);
 
@@ -152,13 +147,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
 
   const settingsState = useSettings(sidekickSettings);
   const experimentalCancel = settingsState.status === "ready" ? settingsState.values.experimentalCancel : true;
-  const chatDisplay =
-    settingsState.status === "ready" ? settingsState.values.chatDisplay : "collapseTurns";
-  const transcriptRenderer =
-    settingsState.status === "ready" ? settingsState.values.transcriptRenderer : "builtin";
-  const isAgentChatMode =
-    HostAgentChat !== null &&
-    TRANSCRIPT_RENDERER_META[transcriptRenderer].host;
   const rememberModelConfig =
     settingsState.status === "ready" ? settingsState.values.rememberModelConfig : true;
   const locale = useLocale();
@@ -245,8 +233,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const [threadModalOpen, setThreadModalOpen] = useState(false);
   const [headerWidth, setHeaderWidth] = useState(0);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
-  const [previewImage, setPreviewImage] = useState<ImagePreviewRequest | null>(null);
-  useEffect(() => onImagePreviewRequest(setPreviewImage), []);
   const [threadQuery, setThreadQuery] = useState("");
   const [threadMenuId, setThreadMenuId] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<ThreadView | null>(null);
@@ -373,11 +359,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     () => threads.find((thread) => thread.id === selectedId) ?? null,
     [threads, selectedId],
   );
-  const AgentChatView =
-    isAgentChatMode && HostAgentChat !== null && selected?.state === "open"
-      ? HostAgentChat
-      : null;
-  const agentChatActive = AgentChatView !== null;
   const composerSelector = useMemo(
     () => ({ agentId: selected?.agentId ?? "" }),
     [selected?.agentId],
@@ -453,113 +434,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     }
   }, [turn.status, refresh]);
 
-  /* ---------------- 滚动跟随 ---------------- */
-
-  const listRef = useRef<{
-    scrollToOffset?: (options: { offset: number; animated?: boolean }) => void;
-  } | null>(null);
-  const followRef = useRef(true);
-  const lastOffsetRef = useRef(0);
-  const lastContentHeightRef = useRef(0);
-  const contentHeightRef = useRef(0);
-  const viewportHeightRef = useRef(0);
-  /** 我们自己发起的贴底目标；用于消费由此产生的 scroll 事件。 */
-  const programmaticTargetRef = useRef<number | null>(null);
-  const [showJump, setShowJump] = useState(false);
-
-  /**
-   * 用真实 contentSize/viewport 计算偏移，不再使用 FlatList.scrollToEnd()。
-   * VirtualizedList.scrollToEnd() 依赖最后一个 cell 的已测量高度；流式 Markdown
-   * 增高时该值会落后，目标可能落在当前底部之上，进而被 onScroll 误判成用户上滚。
-   */
-  const scrollToBottom = useCallback((animated: boolean) => {
-    // 首次挂载尚无 contentSize 时不要误滚到顶部。
-    if (contentHeightRef.current <= 0) return;
-    const target = bottomOffset(contentHeightRef.current, viewportHeightRef.current);
-    programmaticTargetRef.current = target;
-    listRef.current?.scrollToOffset?.({ offset: target, animated });
-  }, []);
-
-  const onScroll = useCallback(
-    (event: {
-      nativeEvent: {
-        contentOffset: { y: number };
-        layoutMeasurement: { height: number };
-        contentSize: { height: number };
-      };
-    }) => {
-      const { contentOffset, layoutMeasurement, contentSize } = event.nativeEvent;
-      viewportHeightRef.current = layoutMeasurement.height;
-      const result = nextScrollFollow({
-        state: {
-          following: followRef.current,
-          previousOffset: lastOffsetRef.current,
-          previousContentHeight: lastContentHeightRef.current,
-        },
-        sample: {
-          offset: contentOffset.y,
-          contentHeight: contentSize.height,
-          viewportHeight: layoutMeasurement.height,
-        },
-        programmaticTarget: programmaticTargetRef.current,
-      });
-      if (result.programmaticHandled) programmaticTargetRef.current = null;
-      lastOffsetRef.current = result.offset;
-      lastContentHeightRef.current = result.contentHeight;
-      if (followRef.current !== result.following) {
-        followRef.current = result.following;
-        setShowJump(result.jumpVisible);
-        // 用户上滑或回到底部后，旧的程序目标不再可信。
-        programmaticTargetRef.current = null;
-      }
-    },
-    [],
-  );
-
-  const items = useMemo(
-    () =>
-      groupToolCalls(stream.state.items, chatDisplay, {
-        activeTurnId: turn.status === "running" ? turn.turnId : null,
-        keepLastTurnOpen: turn.status === "running",
-      }),
-    [stream.state.items, chatDisplay, turn.status, turn.turnId],
-  );
-  const finalAssistantKeys = useMemo(() => {
-    const byTurn = new Map<string, string>();
-    for (const item of stream.state.items) {
-      if (item.kind === "assistant" && item.turnId && item.phase === "complete") {
-        byTurn.set(item.turnId, item.key);
-      }
-    }
-    return byTurn;
-  }, [stream.state.items]);
-
-  // 切换线程：重置为贴底
-  useEffect(() => {
-    followRef.current = true;
-    setShowJump(false);
-    lastOffsetRef.current = 0;
-    lastContentHeightRef.current = 0;
-    // 保留上一次 contentHeight：若新旧线程内容高度相同，onContentSizeChange
-    // 可能不再触发；旧值用于立即滚底，浏览器会按新内容自动 clamp。
-    programmaticTargetRef.current = null;
-    scrollToBottom(false);
-  }, [selectedId, scrollToBottom]);
-
-  // 新内容 / 回合状态变化：只要用户没有手动上滑，始终保持在底部
-  useEffect(() => {
-    if (followRef.current) scrollToBottom(false);
-  }, [items, turn.status, scrollToBottom]);
-
-  // 运行中兜底贴底：覆盖流式布局的零散增高
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => {
-      if (followRef.current) scrollToBottom(false);
-    }, 350);
-    return () => clearInterval(timer);
-  }, [running, scrollToBottom]);
-
   /* ---------------- 输入区状态 ---------------- */
 
   const [input, setInput] = useState("");
@@ -600,7 +474,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const [sendError, setSendError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [stopHint, setStopHint] = useState<string | null>(null);
-  const [responding, setResponding] = useState(false);
   const [backgroundWork, setBackgroundWork] = useState<BackgroundWorkItem[]>([]);
   const [stoppingBackground, setStoppingBackground] = useState(false);
 
@@ -1147,8 +1020,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
       }
       setPendingAttachments([]);
-      followRef.current = true;
-      setShowJump(false);
       await refresh();
       setSelectedId(result.threadId);
       void loadModelConfigs();
@@ -1284,26 +1155,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     }
   }, [renameTarget, renameText, renameRpc, toast, refresh, t]);
 
-  const onRespondPermission = useCallback(
-    async (response: {
-      behavior: "allow" | "deny";
-      selectedActionId?: string;
-      updatedInput?: Record<string, unknown>;
-    }) => {
-      const pending = stream.state.permissions[0];
-      if (!pending || responding) return;
-      setResponding(true);
-      try {
-        await stream.respondPermission(pending.id, response);
-      } catch (error) {
-        toast.error(t.permissionFailed(messageOf(error)));
-      } finally {
-        setResponding(false);
-      }
-    },
-    [stream, responding, toast, t],
-  );
-
   /* ---------------- 样式 ---------------- */
 
   const styles = useMemo(
@@ -1373,11 +1224,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         justifyContent: "center" as const,
       },
       transcript: { flex: 1 },
-      transcriptContent: {
-        paddingHorizontal: compact ? 12 : 16,
-        paddingVertical: 8,
-        gap: compact ? 6 : 8,
-      },
       composer: {
         paddingHorizontal: compact ? 12 : 14,
         paddingVertical: 8,
@@ -1527,24 +1373,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         borderBottomWidth: 1,
         borderBottomColor: theme.colors.border,
       },
-      backToBottom: {
-        position: "absolute" as const,
-        alignSelf: "center" as const,
-        bottom: 28,
-        width: 44,
-        height: 44,
-        borderRadius: 22,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface2,
-        alignItems: "center" as const,
-        justifyContent: "center" as const,
-        shadowColor: "#000",
-        shadowOpacity: 0.22,
-        shadowRadius: 10,
-        shadowOffset: { width: 0, height: 4 },
-        elevation: 6,
-      },
       floatingPillRow: {
         position: "absolute" as const,
         left: compact ? 10 : 12,
@@ -1554,22 +1382,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         flexDirection: "row" as const,
         alignItems: "center" as const,
         gap: 6,
-      },
-      floatingPill: {
-        flexDirection: "row" as const,
-        alignItems: "center" as const,
-        gap: 6,
-        borderRadius: 999,
-        borderWidth: 1,
-        borderColor: theme.colors.border,
-        backgroundColor: theme.colors.surface0,
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        shadowColor: "#000",
-        shadowOpacity: 0.18,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 3 },
-        elevation: 5,
       },
     }),
     [theme, compact],
@@ -2024,121 +1836,15 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
             />
           </View>
         ) : (
-          <View style={{ flex: 1 }}>
-            <FlatList<(typeof items)[number]>
-              ref={listRef as never}
-              style={styles.transcript}
-              contentContainerStyle={styles.transcriptContent}
-              data={items}
-              keyExtractor={(item) => item.key}
-              renderItem={({ item }) => {
-                if (item.kind !== "assistant") {
-                  return (
-                    <LiveItemView
-                      item={item}
-                      theme={theme}
-                      compact={compact}
-                      threadId={selected?.id ?? null}
-                    />
-                  );
-                }
-                const isFinal =
-                  item.turnId != null && finalAssistantKeys.get(item.turnId) === item.key;
-                const isCurrent = item.turnId != null && item.turnId === turn.turnId;
-                const durationMs =
-                  isCurrent &&
-                  turn.status === "completed" &&
-                  turn.startedAt != null &&
-                  turn.finishedAt != null
-                    ? turn.finishedAt - turn.startedAt
-                    : null;
-                return (
-                  <View>
-                    <LiveItemView
-                      item={item}
-                      theme={theme}
-                      compact={compact}
-                      threadId={selected?.id ?? null}
-                    />
-                    {isFinal ? (
-                      <AssistantMessageFooter
-                        text={item.text}
-                        usage={isCurrent && turn.status === "completed" ? turn.usage : null}
-                        durationMs={durationMs}
-                        theme={theme}
-                        compact={compact}
-                      />
-                    ) : null}
-                  </View>
-                );
-              }}
-              onLayout={(event) => {
-                viewportHeightRef.current = event.nativeEvent.layout.height;
-                if (followRef.current) scrollToBottom(false);
-              }}
-              onScroll={onScroll}
-              scrollEventThrottle={100}
-              onContentSizeChange={(_width, height) => {
-                contentHeightRef.current = height;
-                if (followRef.current) scrollToBottom(false);
-              }}
-              ListFooterComponent={
-                <View style={{ paddingTop: 6, paddingBottom: 40, gap: 6 }}>
-                  <TurnStatusLine turn={turn} agentRunning={agentRunning} theme={theme} compact={compact} />
-                </View>
-              }
-              ListEmptyComponent={
-                <View style={{ paddingTop: 32, gap: 6, alignItems: "center" }}>
-                  {agentRunning ? (
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: theme.colors.accent }} />
-                      <Text style={styles.muted}>{t.thinking}</Text>
-                    </View>
-                  ) : (
-                    <Text style={styles.muted}>{t.emptyTranscript}</Text>
-                  )}
-                </View>
-              }
-            />
-            {showJump ? (
-              <TooltipIconButton
-                theme={theme}
-                label={t.jumpToBottom}
-                icon="ChevronDown"
-                iconSize={18}
-                containerStyle={[
-                  styles.backToBottom,
-                  selected || navigation ? { bottom: 56 } : null,
-                ]}
-                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}
-                onPress={() => {
-                  followRef.current = true;
-                  setShowJump(false);
-                  // 瞬时跳底：平滑动画的过冲回弹会产生 y 减小帧，被滚动监听误判为用户上滚。
-                  scrollToBottom(false);
-                }}
-              />
-            ) : null}
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 6 }}>
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, textAlign: "center" }}>
+              {t.agentChatUnavailable}
+            </Text>
           </View>
         )}
       </View>
 
-      {/* Permission banner */}
-      {!agentChatActive && stream.state.permissions.length > 0 && streamAgentId ? (
-        <View style={{ paddingHorizontal: compact ? 10 : 12, paddingBottom: 4 }}>
-          <PermissionBanner
-            key={stream.state.permissions[0].id}
-            permission={stream.state.permissions[0]}
-            theme={theme}
-            compact={compact}
-            responding={responding}
-            onRespond={(response) => void onRespondPermission(response)}
-          />
-        </View>
-      ) : null}
-
-      {/* Composer: in full host mode Paseo's AgentChat owns the composer and pills. */}
-      {agentChatActive ? null : (
+      {/* Composer */}
       <View style={styles.composer}>
         {backgroundWork.length > 0 ? (
           <View
@@ -2171,36 +1877,20 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
             ) : null}
           </View>
         ) : null}
-        {selected || navigation ? (
+        {selected ? (
           <View style={styles.floatingPillRow}>
-            {navigation ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t.backToMain}
-                hitSlop={8}
-                style={styles.floatingPill}
-                onPress={() => navigation.openAgent({ agentId })}
-              >
-                <Icon name="MessagesSquare" size={12} color={theme.colors.foregroundMuted} />
-                <Text style={{ color: theme.colors.foregroundMuted, fontSize: compact ? 11 : 11.5 }}>
-                  {t.backToMain}
-                </Text>
-              </Pressable>
-            ) : null}
-            {selected ? (
-              <SubagentPill
-                agentId={selected.agentId}
-                rows={subagents.rows}
-                summary={subagents.summary}
-                finishedCount={subagents.finishedCount}
-                theme={theme}
-                compact={compact}
-                onOpenRow={openSubagentRow}
-                onArchivePaseo={subagents.archivePaseoSubagent}
-                onDetachPaseo={subagents.detachPaseoSubagent}
-                onArchiveFinished={subagents.archiveFinished}
-              />
-            ) : null}
+            <SubagentPill
+              agentId={selected.agentId}
+              rows={subagents.rows}
+              summary={subagents.summary}
+              finishedCount={subagents.finishedCount}
+              theme={theme}
+              compact={compact}
+              onOpenRow={openSubagentRow}
+              onArchivePaseo={subagents.archivePaseoSubagent}
+              onDetachPaseo={subagents.detachPaseoSubagent}
+              onArchiveFinished={subagents.archiveFinished}
+            />
           </View>
         ) : null}
         {pendingAttachments.length > 0 ? (
@@ -2399,23 +2089,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
           ) : null}
         </View>
       </View>
-      )}
-
-      {/* 附件图片预览浮层 */}
-      <OverlaySheet
-        open={previewImage !== null}
-        onClose={() => setPreviewImage(null)}
-        title={previewImage?.title ?? ""}
-        theme={theme}
-      >
-        {previewImage ? (
-          <Image
-            source={{ uri: previewImage.uri }}
-            style={{ width: "100%", height: 340 }}
-            resizeMode="contain"
-          />
-        ) : null}
-      </OverlaySheet>
 
       {/* 线程选择弹层 */}
       <OverlaySheet

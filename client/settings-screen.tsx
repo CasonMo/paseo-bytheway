@@ -9,13 +9,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { messages } from "./messages";
-import {
-  CHAT_DISPLAYS,
-  TRANSCRIPT_RENDERER_META,
-  TRANSCRIPT_RENDERERS,
-  sidekickSettings,
-  type SidekickSettings,
-} from "../shared/settings";
+import { sidekickSettings, type SidekickSettings } from "../shared/settings";
 import { PLUGIN_VERSION } from "../shared/meta";
 
 type FieldKey = keyof SidekickSettings;
@@ -122,38 +116,6 @@ export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           hint={t("set.rememberModelConfigHint")}
           value={values.rememberModelConfig}
           onValueChange={(value) => save({ rememberModelConfig: value })}
-        />
-      </SettingsSection>
-
-      <SettingsSection title={t("set.display")}>
-        <SettingsSelect
-          label={t("set.chatDisplay")}
-          hint={t("set.chatDisplayHint")}
-          value={values.chatDisplay}
-          options={CHAT_DISPLAYS.map((value) => ({
-            value,
-            label:
-              value === "full"
-                ? t("set.chatDisplayFull")
-                : value === "collapseToolCalls"
-                  ? t("set.chatDisplayCollapseTools")
-                  : t("set.chatDisplayCollapseTurns"),
-          }))}
-          onValueChange={(value) =>
-            save({ chatDisplay: value as SidekickSettings["chatDisplay"] })
-          }
-        />
-        <SettingsSelect
-          label={t("set.transcriptRenderer")}
-          hint={t("set.transcriptRendererHint")}
-          value={values.transcriptRenderer}
-          options={TRANSCRIPT_RENDERERS.map((value) => ({
-            value,
-            label: t(TRANSCRIPT_RENDERER_META[value].labelKey),
-          }))}
-          onValueChange={(value) =>
-            save({ transcriptRenderer: value as SidekickSettings["transcriptRenderer"] })
-          }
         />
       </SettingsSection>
 

@@ -43,4 +43,28 @@ describe("buildSystemPrompt", () => {
     });
     expect(prompt).toContain("只读建议模式");
   });
+
+  it("names the source agent and asks for a fresh activity check on every message", () => {
+    const prompt = buildSystemPrompt({
+      mainAgentId: "agent-1",
+      mode: "work",
+      toolsAvailable: true,
+      passive: false,
+    });
+    expect(prompt).toContain("Source agent id: agent-1");
+    expect(prompt).toContain("每次收到用户消息");
+    expect(prompt).toContain("get_agent_activity");
+  });
+
+  it("explains the passive snapshot and incremental attachments", () => {
+    const prompt = buildSystemPrompt({
+      mainAgentId: "agent-1",
+      mode: "work",
+      toolsAvailable: false,
+      passive: true,
+    });
+    expect(prompt).toContain("Source agent id: agent-1");
+    expect(prompt).toContain("首轮快照");
+    expect(prompt).toContain("附件");
+  });
 });
