@@ -1225,6 +1225,9 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       },
       transcript: { flex: 1 },
       composer: {
+        width: "100%" as const,
+        maxWidth: 820,
+        alignSelf: "center" as const,
         paddingHorizontal: compact ? 12 : 14,
         paddingVertical: 8,
         gap: 6,
