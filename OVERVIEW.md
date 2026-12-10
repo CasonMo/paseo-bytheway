@@ -76,11 +76,12 @@ Each side thread is backed by a temporary agent in the same workspace:
   Send); pressing Enter queues the new message until the current answer finishes by
   default (a toast confirms), and Settings can switch to interrupting the current answer;
 - Assistant text uses the host Markdown renderer, falling back to plain streamed text when the host renderer is unavailable; the UI language follows the Paseo app language;
-- With Conversation renderer set to Host timeline, the selected side thread is rendered by
-  Paseo's own `AgentChat`, so Gen-UI blocks and every host timeline renderer (tool cards,
-  diffs, approvals, attachment previews) match the agent tab. The plugin shell (thread tabs,
-  composer, model/thinking controls, attachments, Subagent pill) stays the same; older hosts
-  without `AgentChat` automatically keep the built-in transcript;
+- With Conversation mode set to AgentChat, the selected side thread and its composer are
+  rendered by Paseo's own `AgentChat`, so Gen-UI blocks, host tool cards, diffs, approvals and
+  attachments match the agent tab. The plugin composer and its Subagent, background-work and
+  main-session pills are hidden; thread tabs stay. New and stopped threads keep the built-in
+  composer because there is no open agent to embed; older hosts without `AgentChat`
+  automatically keep the built-in transcript;
 - The panel shows a banner when a newer plugin version is available on GitHub main, including
   the required Paseo version (apply with `paseo plugin update paseo-bytheway` in a terminal).
 
@@ -99,11 +100,12 @@ Settings → Plugins → ByTheWay 侧聊:
   Collapse tool calls folds consecutive calls in the same turn; Collapse turns folds the
   completed turn's work into one summary row and keeps the final reply, leaving the running
   turn open. Both expand to individual calls; set the same value manually in Paseo's Chat display
-- Conversation renderer (Built-in / Host timeline, default Built-in): Host timeline uses
-  Paseo's `AgentChat` for the selected side thread, so Gen-UI blocks, host tool cards, diffs
-  and approvals render exactly as in the agent tab; Built-in keeps the plugin transcript with
-  collapsible turns, the message footer, and jump-to-latest. Hosts without `AgentChat` fall
-  back to Built-in
+- Conversation mode (Built-in / AgentChat, default Built-in): AgentChat uses Paseo's own
+  conversation and composer for the selected side thread, so Gen-UI blocks, host tool cards,
+  diffs and approvals render exactly as in the agent tab; the plugin composer and its
+  Subagent/background/main-session pills are hidden. Built-in keeps the plugin transcript and
+  composer with collapsible turns, the message footer, and jump-to-latest. New and stopped
+  threads keep the built-in composer. Hosts without `AgentChat` fall back to Built-in
 - Attach side agents to the main session as children
 - AI thread titles and the title-generation model
 - Send while running: queue (default) / interrupt
@@ -173,15 +175,20 @@ clients, the composer lifts above the on-screen keyboard while it is open.
 - Model memory uses effective values. If a stored Mode, thinking level, or Feature no longer
   exists for the current provider/model, it falls back to the current default instead of
   blocking the send.
-- Host timeline rendering follows the host transcript: the plugin's own message footer,
-  turn separator, jump-to-latest button, running status row, and inline permission banner
-  are replaced by Paseo's presentation (approvals are answered directly in the host chat).
-- In Host timeline mode the first row is the host's timeline entry as stored. A normal side
+- AgentChat mode follows the host transcript: the plugin's own message footer, turn separator,
+  jump-to-latest button, running status row, inline permission banner, composer, and
+  Subagent/background/main-session pills are replaced by Paseo's presentation or hidden
+  (approvals are answered directly in the host chat).
+- In AgentChat mode the first row is the host's timeline entry as stored. A normal side
   thread starts with the plain user message; continuation/rebuild wrapper text is not
   stripped by the plugin, unlike the built-in transcript.
-- In Host timeline mode the panel still subscribes to the side-agent timeline for thread
-  status, running/stop state, and the Subagent pill; the conversation itself is rendered by
-  the host from the same local daemon timeline and is not sent anywhere else.
+- In AgentChat mode the panel still subscribes to the side-agent timeline for thread status
+  and running/stop state; the conversation and composer are rendered by the host from the
+  same local daemon timeline and are not sent anywhere else.
+- AgentChat mode bypasses the plugin's send path: the host composer sends directly to the
+  selected side agent, so the plugin's Send while running setting, model-config memory,
+  attachment upload/echo/preview, experimental cancel, and the Subagent/background/main-session
+  pills do not apply. Paseo's own queue, stop, attachment, and approval behavior applies.
 - Non-image attachments are referenced by local path: the side agent needs its file-reading
   tools to open them (read-only modes can still read). Attachment picking and clipboard paste
   require the desktop (web) client; mobile clients send text as before. Bubble echo only covers

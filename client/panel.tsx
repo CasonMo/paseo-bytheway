@@ -2017,7 +2017,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               key={selected.agentId}
               agentId={selected.agentId}
               hostId={host.id}
-              composer={false}
             />
           </View>
         ) : (
@@ -2134,7 +2133,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         </View>
       ) : null}
 
-      {/* Composer */}
+      {/* Composer: in full host mode Paseo's AgentChat owns the composer and pills. */}
+      {isHostTranscript && selected?.state === "open" ? null : (
       <View style={styles.composer}>
         {backgroundWork.length > 0 ? (
           <View
@@ -2395,6 +2395,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
           ) : null}
         </View>
       </View>
+      )}
 
       {/* 附件图片预览浮层 */}
       <OverlaySheet
