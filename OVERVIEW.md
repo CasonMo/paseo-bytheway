@@ -57,8 +57,8 @@ Each side thread is backed by a temporary agent in the same workspace:
 - The threads dropdown can copy a thread's agent id to the clipboard (for handing the
   agent to another tool);
 - Each thread tab has a ✕ that archives that thread in one click;
-- The thread transcript starts with the original user prompt, reconstructed from
-  the initial side-agent message so long threads do not lose the question;
+- In the built-in transcript, the thread starts with the original user prompt, reconstructed
+  from the initial side-agent message so long threads do not lose the question;
 - The top-right Issue action opens this repository's GitHub issue form in your system
   browser only when you click it; icon-only controls show hover tooltips on desktop;
 - On desktop the panel composer sends with Enter and inserts a newline with Shift+Enter
@@ -176,6 +176,9 @@ clients, the composer lifts above the on-screen keyboard while it is open.
 - Host timeline rendering follows the host transcript: the plugin's own message footer,
   turn separator, jump-to-latest button, running status row, and inline permission banner
   are replaced by Paseo's presentation (approvals are answered directly in the host chat).
+- In Host timeline mode the first row is the host's timeline entry as stored. A normal side
+  thread starts with the plain user message; continuation/rebuild wrapper text is not
+  stripped by the plugin, unlike the built-in transcript.
 - In Host timeline mode the panel still subscribes to the side-agent timeline for thread
   status, running/stop state, and the Subagent pill; the conversation itself is rendered by
   the host from the same local daemon timeline and is not sent anywhere else.

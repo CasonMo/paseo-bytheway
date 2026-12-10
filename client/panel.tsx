@@ -17,7 +17,7 @@ import {
 } from "../shared/contracts";
 import { PLUGIN_VERSION } from "../shared/meta";
 import { modelConfigKey, resolveRememberedModelConfig } from "../shared/model-configs";
-import { sidekickSettings } from "../shared/settings";
+import { sidekickSettings, TRANSCRIPT_RENDERER_META } from "../shared/settings";
 import {
   resolveThinkingRequest,
   thinkingChoiceForModelTarget,
@@ -154,10 +154,12 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const experimentalCancel = settingsState.status === "ready" ? settingsState.values.experimentalCancel : true;
   const chatDisplay =
     settingsState.status === "ready" ? settingsState.values.chatDisplay : "collapseTurns";
-  const hostTranscript =
+  const transcriptRenderer =
+    settingsState.status === "ready" ? settingsState.values.transcriptRenderer : "builtin";
+  const isHostTranscript =
     HostAgentChat !== null &&
-    settingsState.status === "ready" &&
-    settingsState.values.transcriptRenderer === "host";
+    TRANSCRIPT_RENDERER_META[transcriptRenderer].host;
+  const HostChat = isHostTranscript ? HostAgentChat : null;
   const rememberModelConfig =
     settingsState.status === "ready" ? settingsState.values.rememberModelConfig : true;
   const locale = useLocale();
@@ -2009,9 +2011,9 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               {t.stoppedThreadHint}
             </Text>
           </View>
-        ) : hostTranscript && HostAgentChat ? (
+        ) : HostChat ? (
           <View style={{ flex: 1, minHeight: 0 }}>
-            <HostAgentChat
+            <HostChat
               key={selected.agentId}
               agentId={selected.agentId}
               hostId={host.id}
@@ -2119,7 +2121,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       </View>
 
       {/* Permission banner */}
-      {!hostTranscript && stream.state.permissions.length > 0 && streamAgentId ? (
+      {!isHostTranscript && stream.state.permissions.length > 0 && streamAgentId ? (
         <View style={{ paddingHorizontal: compact ? 10 : 12, paddingBottom: 4 }}>
           <PermissionBanner
             key={stream.state.permissions[0].id}

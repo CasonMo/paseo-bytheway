@@ -8,6 +8,12 @@ export type ChatDisplay = (typeof CHAT_DISPLAYS)[number];
 export const TRANSCRIPT_RENDERERS = ["builtin", "host"] as const;
 export type TranscriptRenderer = (typeof TRANSCRIPT_RENDERERS)[number];
 
+/** 每种会话渲染方式的共享元数据；新增枚举值时必须同步补全。 */
+export const TRANSCRIPT_RENDERER_META = {
+  builtin: { host: false, labelKey: "set.transcriptBuiltin" },
+  host: { host: true, labelKey: "set.transcriptHost" },
+} as const satisfies Record<TranscriptRenderer, { readonly host: boolean; readonly labelKey: string }>;
+
 /** 内置快捷预设：每行「标题::提示词」。 */
 export const sidekickSettings = defineSettings({
   id: "bytheway-settings",

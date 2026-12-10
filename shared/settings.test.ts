@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sidekickSettings } from "./settings";
+import { sidekickSettings, TRANSCRIPT_RENDERER_META, TRANSCRIPT_RENDERERS } from "./settings";
 
 describe("sidekick settings", () => {
   it("remembers model configs by default", () => {
@@ -12,6 +12,12 @@ describe("sidekick settings", () => {
 
   it("uses the built-in transcript by default", () => {
     expect(sidekickSettings.schema.parse({}).transcriptRenderer).toBe("builtin");
+  });
+
+  it("keeps renderer metadata in sync with the enum", () => {
+    expect(Object.keys(TRANSCRIPT_RENDERER_META).sort()).toEqual([...TRANSCRIPT_RENDERERS].sort());
+    expect(TRANSCRIPT_RENDERER_META.builtin.host).toBe(false);
+    expect(TRANSCRIPT_RENDERER_META.host.host).toBe(true);
   });
 
   it("enables model config memory when migrating older settings", () => {

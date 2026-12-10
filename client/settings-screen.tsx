@@ -11,6 +11,7 @@ import { Text, View } from "react-native";
 import { messages } from "./messages";
 import {
   CHAT_DISPLAYS,
+  TRANSCRIPT_RENDERER_META,
   TRANSCRIPT_RENDERERS,
   sidekickSettings,
   type SidekickSettings,
@@ -148,7 +149,7 @@ export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           value={values.transcriptRenderer}
           options={TRANSCRIPT_RENDERERS.map((value) => ({
             value,
-            label: value === "host" ? t("set.transcriptHost") : t("set.transcriptBuiltin"),
+            label: t(TRANSCRIPT_RENDERER_META[value].labelKey),
           }))}
           onValueChange={(value) =>
             save({ transcriptRenderer: value as SidekickSettings["transcriptRenderer"] })
