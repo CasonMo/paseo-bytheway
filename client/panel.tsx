@@ -1833,6 +1833,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               key={selected.agentId}
               agentId={selected.agentId}
               hostId={host.id}
+              composer={false}
             />
           </View>
         ) : (
