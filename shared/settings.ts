@@ -28,7 +28,7 @@ export const sidekickSettings = defineSettings({
     // 镜像 Paseo「聊天显示」；非 full 时折叠连续工具调用。
     chatDisplay: z.enum(CHAT_DISPLAYS).default("collapseTurns"),
 
-    // 会话渲染：builtin 用插件自己的 transcript；host 用宿主 <AgentChat>，Gen-UI / 工具卡片 / 审批跟宿主一致。
+    // 会话模式：builtin 用插件自己的 transcript + 输入框；host 用宿主 <AgentChat> 的会话 + 输入框。
     transcriptRenderer: z.enum(TRANSCRIPT_RENDERERS).default("builtin"),
 
     // 上下文

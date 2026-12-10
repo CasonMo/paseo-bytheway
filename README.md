@@ -7,7 +7,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 
 - **实时执行流**：侧聊 agent 的流式文本、思考、工具调用、待办、turn 状态与用量实时直播（不轮询）。
 - **聊天显示**：设置中镜像 Paseo「聊天显示」三档（完整 / 折叠工具调用 / 折叠轮次）；「折叠工具调用」合并连续工具调用，「折叠轮次」把已完成轮次的工作折成一行并保留最后回复（运行中的轮次不折），点开逐个查看。Paseo 未把该 App 设置暴露给插件，需在两边手动选择相同档位。
-- **会话渲染**：设置中可选「内置（插件）」或「宿主时间线（Gen-UI）」。宿主模式用 Paseo 自己的 `AgentChat` 渲染当前侧聊线程，Gen-UI 的 `ui` 块、宿主工具卡片、diff 和审批与 agent tab 一致；线程 tab、输入器、模型/思考/附件/Subagent 等插件外壳保持不变。内置模式保留插件的「最初提问」回显与消息底栏；宿主模式按宿主 transcript 原样呈现。默认「内置」保持原有行为；宿主不提供 `AgentChat` 时自动回退。
+- **会话模式**：设置中可选「内置（插件）」或「AgentChat（宿主）」。内置保留插件的 transcript 与输入框（折叠轮次、消息底栏、附件、Subagent/后台任务/主会话胶囊）；AgentChat 使用 Paseo 自己的会话与输入框，Gen-UI 的 `ui` 块、宿主工具卡片、diff、审批与 agent tab 一致，插件自己的输入框和胶囊隐藏。AgentChat 会绕过插件的排队发送、模型配置记忆、附件上传/回显和实验性取消；插件权限策略与超时仍生效，审批在宿主会话内完成。新线程与已停止线程仍使用内置输入框。默认「内置」保持原有行为；宿主不提供 `AgentChat` 时自动回退。
 - **实时线程目录**：订阅 Paseo 的 agent_update 实时刷新线程状态；列表元数据每 60 秒兜底刷新，服务端一次 `agents.list` 批量映射，不再逐线程 refresh；workspace badge 用共享客户端订阅，不再轮询 `threadsSummary`。
 - **线程化**：`/btw` 续聊、`/btw-new` 新开；新线程默认继承主会话原有 Mode/思考/Features；`/fork` 克隆当前会话。
 - **Subagent 管理**：当前侧聊 agent 派生的 Paseo 子 agent 与 provider 原生 subagent 统一显示在输入框上方的浮动胶囊里；没有 subagent 时整块隐藏，有运行中的 subagent 时显示实时数量。点开可查看状态、打开详情、分离或归档 Paseo 子 agent，并可批量归档已完成项；provider 原生 subagent 仅支持查看。
