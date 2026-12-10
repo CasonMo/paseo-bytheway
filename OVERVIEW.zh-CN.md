@@ -19,7 +19,7 @@
 - 输入区动态显示 `模型 / 思考 / Mode / Features`：Mode 来自 `listModes`，功能项来自 `listFeatures`，思考档来自模型目录。没有对应能力的 provider 自动隐藏控件；宽度够时控件平铺在输入框底排，宽度不够时只保留模型和发送，点模型打开“模型与运行设置”弹层；
 - **模型配置记忆默认开启**：每次发送或重建成功后，按 `provider/model` 记住实际生效的 Mode、思考档和 Features；下次在模型选择器中选到同一模型时自动恢复。不同模型互不影响；选择「跟随主会话」不会套用模型记忆。可在设置中关闭；
 - 输入框上方的 **Subagent** 浮动胶囊显示当前侧聊线程的子线程数量与运行状态：点开可打开详情；Paseo 子 agent 可分离或归档，已完成的 subagent 可批量归档；provider 原生 subagent 仅支持查看；
-- 线程目录订阅 Paseo agent 更新实时刷新，列表元数据每 60 秒兜底；服务端批量读取 agent，避免逐线程 refresh；
+- 线程目录订阅 Paseo agent 更新实时刷新，列表元数据每 60 秒兜底；服务端批量读取 agent，避免逐线程 refresh；续聊发送后直接依赖实时更新，不再等待额外的全量列表刷新；
 - 输入框上方显示侧聊 agent 的 **后台任务**，可一键停止；workspace 侧栏行显示侧聊数量 badge，每个主 agent 的 composer 旁有「侧聊」入口；
 - 新线程默认跟随主会话的 mode、thinking 和 feature 值；模型/provider 不一致时使用目标 provider/model 默认值；
 - 已有线程切换模型、Mode、思考档或功能项会通过 Paseo 0.20 的 composer/agent 控制接口原地更新对应 subagent，毫秒级生效，不更换 agent；

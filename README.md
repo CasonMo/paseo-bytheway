@@ -6,7 +6,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 ## 功能
 
 - **AgentChat 会话**：侧聊会话固定由宿主 `AgentChat` 渲染，Gen-UI 的 `ui` 块、工具卡片、diff、审批与 agent tab 一致；插件只保留自己的输入框（模型/思考/Mode/Feature、附件、排队发送、stop）以及输入框上方的 Subagent/后台任务胶囊。“主会话”胶囊已移除，AgentChat 自带父代理入口。
-- **实时线程目录**：订阅 Paseo 的 agent_update 实时刷新线程状态；列表元数据每 60 秒兜底刷新，服务端一次 `agents.list` 批量映射，不再逐线程 refresh；workspace badge 用共享客户端订阅，不再轮询 `threadsSummary`；线程菜单支持置顶/取消置顶，置顶项始终排在最前。
+- **实时线程目录**：订阅 Paseo 的 agent_update 实时刷新线程状态；列表元数据每 60 秒兜底刷新，服务端一次 `agents.list` 批量映射，不再逐线程 refresh；续聊发送后直接依赖 agent_update 增量更新，不再等待额外的全量列表刷新；workspace badge 用共享客户端订阅，不再轮询 `threadsSummary`；线程菜单支持置顶/取消置顶，置顶项始终排在最前。
 - **线程化**：`/btw` 续聊、`/btw-new` 新开；新线程默认继承主会话原有 Mode/思考/Features；`/fork` 克隆当前会话。
 - **Subagent 管理**：当前侧聊 agent 派生的 Paseo 子 agent 与 provider 原生 subagent 统一显示在输入框上方的浮动胶囊里；没有 subagent 时整块隐藏，有运行中的 subagent 时显示实时数量。点开可查看状态、打开详情、分离或归档 Paseo 子 agent，并可批量归档已完成项；provider 原生 subagent 仅支持查看。
 - **上下文**：systemPrompt 始终写入主会话概览（标题、目录、最近用户消息）与 source agent id，并要求每条用户消息优先调用 `get_agent_activity` 读取最新进展；首轮历史快照作为可见的 `main-session-context.md` 附件发送。工具不可用时降级为被动增量同步：按 timeline 的 `{epoch, seq}` 游标只补主会话新增内容，发送成功后才推进游标。

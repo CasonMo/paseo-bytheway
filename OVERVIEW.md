@@ -14,7 +14,8 @@ Each side thread is backed by a temporary agent in the same workspace:
 - The host `AgentChat` renders the side agent's timeline live (text, thinking, tool calls,
   todos, permissions, and Gen-UI), while the plugin keeps its own composer below it;
 - The thread directory follows Paseo agent updates live, with a 60-second metadata fallback;
-  the daemon reads agents in one batch instead of refreshing each thread separately;
+  the daemon reads agents in one batch instead of refreshing each thread separately; a
+  continued send updates from those live events instead of waiting for a full list refresh;
 - The composer shows the active side agent's background work with a stop action; workspace
   rows show a side-chat badge and every main agent's composer gets a side-chat entry;
 - Paseo child agents and provider-native subagents spawned by the active side agent are

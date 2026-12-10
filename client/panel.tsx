@@ -466,7 +466,10 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       }
       pendingAttachmentsRef.current = [];
       setPendingAttachments([]);
-      await refresh();
+      // 续聊已有 agent_update 增量更新；只有新线程/重建才需要全量刷新列表。
+      if (!selected || selected.state !== "open" || ("created" in result && result.created)) {
+        await refresh();
+      }
       setSelectedId(result.threadId);
       void reloadModelConfigs();
       if ("behavior" in result) {
