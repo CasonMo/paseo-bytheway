@@ -45,7 +45,6 @@ Each side thread is backed by a temporary agent in the same workspace:
   count and running state. Open a row to view details; Paseo child agents can be detached or
   archived, and finished subagents can be batch-archived. Provider-native subagents are
   view-only;
-- A **Main session** pill floats beside Subagent and opens the main agent tab;
 - New threads default to Follow: Mode, Thinking, and Features snapshot the main session when
   the provider/model match; otherwise the target provider/model defaults are used. Existing
   threads update in place without replacing the backing subagent, using Paseo 0.20's
@@ -55,7 +54,8 @@ Each side thread is backed by a temporary agent in the same workspace:
 - The threads dropdown can copy a thread's agent id to the clipboard (for handing the
   agent to another tool);
 - Each thread tab has a ✕ that archives that thread in one click;
-- The first side-agent message is the user's question. The first-turn context snapshot and
+- When a thread starts with a question, the first side-agent message is that question. An
+  empty rebuild sends a short placeholder prompt. The first-turn context snapshot and
   continuation/rebuild instructions live in the agent's systemPrompt, so they do not appear
   in the AgentChat transcript;
 - The top-right Issue action opens this repository's GitHub issue form in your system
@@ -67,20 +67,17 @@ Each side thread is backed by a temporary agent in the same workspace:
   channel to the model; other files are stored under the plugin data directory and referenced
   by path, so the side agent reads them with its own file tools (same as the main Paseo
   composer). Up to 8 attachments per message, 10 MB per file, 20 MB total; a message can be
-  attachments-only. Sent attachments are echoed inside the user message bubble (image
-  thumbnails, file name chips) from the local upload copy; tapping a thumbnail opens an
-  in-panel full-size preview. Picking/pasting attachments is
-  desktop (web) only for now;
+  attachments-only. Sent attachments are rendered by the host AgentChat transcript.
+  Picking/pasting attachments is desktop (web) only for now;
 - While a side chat is answering, the composer shows only Stop (when idle it shows only
   Send); pressing Enter queues the new message until the current answer finishes by
   default (a toast confirms), and Settings can switch to interrupting the current answer;
 - Assistant text uses the host Markdown renderer, falling back to plain streamed text when the host renderer is unavailable; the UI language follows the Paseo app language;
-- The selected side thread is always rendered by Paseo's own `AgentChat`, so Gen-UI blocks,
-  host tool cards, diffs, approvals and attachments match the agent tab. The plugin keeps
-  its own composer below AgentChat (model/thinking/mode/features, attachments, queue, stop),
-  plus the Subagent and background-work pills above it. The main-session pill is gone because
-  AgentChat can open the parent agent. New and stopped threads still use the plugin composer
-  because there is no open agent to embed;
+- Open side threads are rendered by Paseo's own `AgentChat`, so Gen-UI blocks, host tool
+  cards, diffs, approvals and attachments match the agent tab. The plugin keeps its own
+  composer below AgentChat (model/thinking/mode/features, attachments, queue, stop), plus
+  the Subagent and background-work pills above it. New and stopped threads show the
+  plugin's empty/stopped state and composer because there is no open agent to embed;
 - The panel shows a banner when a newer plugin version is available on GitHub main, including
   the required Paseo version (apply with `paseo plugin update paseo-bytheway` in a terminal).
 
@@ -128,12 +125,9 @@ clients, the composer lifts above the on-screen keyboard while it is open.
   in your external browser, only when you click it.
 - Permissions: new side agents inherit the main session's mode, thinking level, and provider
   feature toggles (for example OpenCode's auto-accept) at creation, so permission
-  behaviour matches the main session by default. Tool permission requests from side
-  agents appear inline in the panel for approval or denial; question-type requests render
-  as a step-by-step form (one question per screen, single-select advances automatically,
-  all answers submitted once at the last step; when the provider allows a free-form
-  answer, an "Other…" field is shown). By default the plugin leaves permission
-  handling to Paseo itself ("follow"), so side agents behave like the main session;
+  behaviour matches the main session by default. Approval UI is rendered by the host
+  AgentChat transcript. By default the plugin leaves permission handling to Paseo itself
+  ("follow"), so side agents behave like the main session;
   optional plugin policies can auto-allow read-only requests, deny all, or auto-deny
   unanswered requests after the configured tiered timeout;
 - Stop: cancellation is requested through Paseo's tools first; if it does not take

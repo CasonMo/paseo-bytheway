@@ -9,45 +9,27 @@ export interface UIStrings {
   close: string;
   cancel: string;
   save: string;
-  copy: string;
   copied: string;
   copyFailed: string;
-  stats: string;
-  workedFor: (duration: string) => string;
-  expand: string;
-  collapse: string;
-  expandAll: string;
-  processing: string;
-
-  connLive: string;
-  connRestored: string;
-  connError: string;
-  connConnecting: string;
 
   statusRunning: string;
   statusIdle: string;
   statusInitializing: string;
   statusError: string;
   statusStopped: string;
+  canceled: string;
 
-  panelTitle: string;
   noThreads: string;
   moreSessions: string;
   moreSessionsShort: string;
   openTab: string;
-  backToMain: string;
-  a11ySettings: string;
   a11yNewThread: string;
   a11yThreadActions: string;
   moreActions: string;
   settings: string;
-  willNewThreadShort: string;
-
   emptyTitle: string;
   emptyBody: string;
-  emptyTranscript: string;
   agentChatUnavailable: string;
-  thinking: string;
   thinkingLabel: string;
   thinkingFollow: string;
   thinkingDefault: string;
@@ -67,7 +49,6 @@ export interface UIStrings {
   inputPlaceholderContinue: string;
   inputPlaceholderNew: string;
   send: string;
-  sending: string;
   attach: string;
   removeAttachment: string;
   attachmentTooLarge: (limitMb: number) => string;
@@ -79,13 +60,11 @@ export interface UIStrings {
   stopping: string;
   sentInterruptToast: string;
   sentQueueToast: string;
-  willSendTo: (title: string) => string;
   willSwitchModel: (model: string) => string;
   providerLocked: (provider: string) => string;
   willRebuild: string;
   willNewThreadChanged: string;
   willNewThread: string;
-  jumpToBottom: string;
   feedbackIssue: string;
   feedbackShort: string;
   linkOpenFailed: string;
@@ -120,7 +99,6 @@ export interface UIStrings {
   archiveFailed: (error: string) => string;
   renamedToast: string;
   renameFailed: (error: string) => string;
-  permissionFailed: (error: string) => string;
   stopIneffective: string;
 
   subagentsPillOne: string;
@@ -145,33 +123,11 @@ export interface UIStrings {
   subagentsOpenParentHint: string;
   subagentsActionFailed: (error: string) => string;
 
-  answering: string;
-  answeringElapsed: (elapsed: string) => string;
-  timePrefix: string;
-  failedPrefix: (error: string) => string;
-  canceled: string;
-
-  permissionTitle: string;
-  toolRequest: string;
-  allow: string;
-  deny: string;
-  questionSubmit: string;
-  questionClose: string;
-  questionOther: string;
-  questionPrev: string;
-  questionNext: string;
-
-  reasoningRunning: string;
-  reasoning: string;
   toolRunning: string;
   toolCompleted: string;
   toolFailed: string;
-  toolCanceled: string;
   backgroundTasks: (count: number) => string;
-  sideChatComposerAction: string;
   sideChatBadge: (count: number) => string;
-  compactionLoading: string;
-  compactionDone: string;
 
   updateBannerTitle: string;
   updateBannerBody: (current: string, latest: string, paseo: string) => string;
@@ -186,45 +142,26 @@ export function useT(): UIStrings {
       close: t("close"),
       cancel: t("cancel"),
       save: t("save"),
-      copy: t("copy"),
       copied: t("copied"),
       copyFailed: t("copyFailed"),
-      stats: t("stats"),
-      workedFor: (duration: string) => t("workedFor", { duration }),
-      expand: t("expand"),
-      collapse: t("collapse"),
-      expandAll: t("expandAll"),
-      processing: t("processing"),
-
-      connLive: t("connLive"),
-      connRestored: t("connRestored"),
-      connError: t("connError"),
-      connConnecting: t("connConnecting"),
-
       statusRunning: t("statusRunning"),
       statusIdle: t("statusIdle"),
       statusInitializing: t("statusInitializing"),
       statusError: t("statusError"),
       statusStopped: t("statusStopped"),
+      canceled: t("canceled"),
 
-      panelTitle: t("panelTitle"),
       noThreads: t("noThreads"),
       moreSessions: t("moreSessions"),
       moreSessionsShort: t("moreSessionsShort"),
       openTab: t("openTab"),
-      backToMain: t("backToMain"),
-      a11ySettings: t("a11ySettings"),
       a11yNewThread: t("a11yNewThread"),
       a11yThreadActions: t("a11yThreadActions"),
       moreActions: t("moreActions"),
       settings: t("settings"),
-      willNewThreadShort: t("willNewThreadShort"),
-
       emptyTitle: t("emptyTitle"),
       emptyBody: t("emptyBody"),
-      emptyTranscript: t("emptyTranscript"),
       agentChatUnavailable: t("agentChatUnavailable"),
-      thinking: t("thinking"),
       thinkingLabel: t("thinkingLabel"),
       thinkingFollow: t("thinkingFollow"),
       thinkingDefault: t("thinkingDefault"),
@@ -244,7 +181,6 @@ export function useT(): UIStrings {
       inputPlaceholderContinue: t("inputPlaceholderContinue"),
       inputPlaceholderNew: t("inputPlaceholderNew"),
       send: t("send"),
-      sending: t("sending"),
       attach: t("attach"),
       removeAttachment: t("removeAttachment"),
       attachmentTooLarge: (limitMb: number) => t("attachmentTooLarge", { limitMb }),
@@ -256,13 +192,11 @@ export function useT(): UIStrings {
       stopping: t("stopping"),
       sentInterruptToast: t("sentInterruptToast"),
       sentQueueToast: t("sentQueueToast"),
-      willSendTo: (title: string) => t("willSendTo", { title }),
       willSwitchModel: (model: string) => t("willSwitchModel", { model }),
       providerLocked: (provider: string) => t("providerLocked", { provider }),
       willRebuild: t("willRebuild"),
       willNewThreadChanged: t("willNewThreadChanged"),
       willNewThread: t("willNewThread"),
-      jumpToBottom: t("jumpToBottom"),
       feedbackIssue: t("feedbackIssue"),
       feedbackShort: t("feedbackShort"),
       linkOpenFailed: t("linkOpenFailed"),
@@ -297,7 +231,6 @@ export function useT(): UIStrings {
       archiveFailed: (error: string) => t("archiveFailed", { error }),
       renamedToast: t("renamedToast"),
       renameFailed: (error: string) => t("renameFailed", { error }),
-      permissionFailed: (error: string) => t("permissionFailed", { error }),
       stopIneffective: t("stopIneffective"),
 
       subagentsPillOne: t("subagentsPillOne"),
@@ -322,33 +255,11 @@ export function useT(): UIStrings {
       subagentsOpenParentHint: t("subagentsOpenParentHint"),
       subagentsActionFailed: (error: string) => t("subagentsActionFailed", { error }),
 
-      answering: t("answering"),
-      answeringElapsed: (elapsed: string) => t("answeringElapsed", { elapsed }),
-      timePrefix: t("timePrefix"),
-      failedPrefix: (error: string) => t("failedPrefix", { error }),
-      canceled: t("canceled"),
-
-      permissionTitle: t("permissionTitle"),
-      toolRequest: t("toolRequest"),
-      allow: t("allow"),
-      deny: t("deny"),
-      questionSubmit: t("questionSubmit"),
-      questionClose: t("questionClose"),
-      questionOther: t("questionOther"),
-      questionPrev: t("questionPrev"),
-      questionNext: t("questionNext"),
-
-      reasoningRunning: t("reasoningRunning"),
-      reasoning: t("reasoning"),
       toolRunning: t("toolRunning"),
       toolCompleted: t("toolCompleted"),
       toolFailed: t("toolFailed"),
-      toolCanceled: t("toolCanceled"),
       backgroundTasks: (count: number) => t("backgroundTasks", { count }),
-      sideChatComposerAction: t("sideChatComposerAction"),
       sideChatBadge: (count: number) => t("sideChatBadge", { count }),
-      compactionLoading: t("compactionLoading"),
-      compactionDone: t("compactionDone"),
 
       updateBannerTitle: t("update.bannerTitle"),
       updateBannerBody: (current: string, latest: string, paseo: string) =>

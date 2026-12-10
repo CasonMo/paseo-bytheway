@@ -60,11 +60,10 @@ paseo plugin logs paseo-bytheway
 ```
 Panel (client) ── RPC（创建/发送/归档/重建…）──▶ Daemon 插件（注册表 / 上下文 / 清扫）
      │                                                      │
-     └── timeline.subscribe()（实时流，直连）◀── 侧聊 Agent（labels: sidekick=1）
+     └── AgentChat（宿主 timeline 渲染 / Gen-UI / 审批）◀── 侧聊 Agent（labels: sidekick=1）
 ```
 
-- 直播读全部在客户端（订阅）；变更写全部走 daemon RPC；
-- 时间线用纯函数 reducer 处理增量/替换/断线恢复；
+- 会话由宿主 AgentChat 渲染；输入、上下文与线程变更走 daemon RPC；
 - Subagent 列表由 Paseo 子 agent 快照与 `agent.provider_subagents.update` 事件合并而来；
 - 模型配置记忆保存在 `model-configs.json`（只含 Mode / 思考档 / Features 等控制项，不含对话内容），最多保留最近 50 个模型；
 - 已有线程的模型/思考/Mode/Features 切换由面板直接调用 Paseo composer 控制接口；AI 标题与实验性取消使用 `background: true` 的临时 helper，不会出现在默认列表、tab 或通知里；

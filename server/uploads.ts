@@ -1,7 +1,7 @@
-import { lstat, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { MAX_ATTACHMENT_BYTES, type UserAttachment } from "../shared/attachments";
+import type { UserAttachment } from "../shared/attachments";
 
 /**
  * 附件落盘：按 线程/消息 分组写入插件数据目录。文件再以 uploaded_file 路径引用
@@ -16,14 +16,6 @@ export interface UploadedFileAttachment {
   mimeType: string;
   size: number;
   path: string;
-}
-
-export interface StoredAttachment {
-  kind: "image" | "file";
-  fileName: string;
-  mimeType: string;
-  /** 仅图片：base64 字节，供气泡缩略图渲染。 */
-  data?: string;
 }
 
 interface ManifestEntry {
@@ -79,48 +71,6 @@ export async function saveMessageAttachments(
   }
   await writeFile(join(dir, "index.json"), JSON.stringify(manifest));
   return saved;
-}
-
-/** 读取某条消息的附件回显数据；目录/清单缺失返回空（旧消息无落盘副本）。 */
-export async function readMessageAttachments(
-  threadId: string,
-  messageId: string,
-  baseDir: string = defaultBaseDir,
-): Promise<StoredAttachment[]> {
-  const dir = messageDir(threadId, messageId, baseDir);
-  let manifest: unknown;
-  try {
-    manifest = JSON.parse(await readFile(join(dir, "index.json"), "utf8"));
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(manifest)) return [];
-  const out: StoredAttachment[] = [];
-  for (const raw of manifest) {
-    if (!raw || typeof raw !== "object") continue;
-    const entry = raw as Partial<ManifestEntry>;
-    if (entry.kind !== "image" && entry.kind !== "file") continue;
-    if (typeof entry.fileName !== "string" || typeof entry.mimeType !== "string") continue;
-    const fileName = sanitizeFileName(entry.fileName);
-    if (entry.kind === "file") {
-      out.push({ kind: "file", fileName, mimeType: entry.mimeType });
-      continue;
-    }
-    if (!entry.mimeType.startsWith("image/")) continue;
-    const storedName = basename(typeof entry.storedName === "string" ? entry.storedName : "");
-    if (!storedName || storedName === "index.json") continue;
-    try {
-      const path = join(dir, storedName);
-      // 清单可能被篡改：只读常规文件（拒绝符号链接），且不超过输入侧单文件限额。
-      const info = await lstat(path);
-      if (!info.isFile() || info.size > MAX_ATTACHMENT_BYTES) continue;
-      const bytes = await readFile(path);
-      out.push({ kind: "image", fileName, mimeType: entry.mimeType, data: bytes.toString("base64") });
-    } catch {
-      // 字节文件已被清扫：跳过该图
-    }
-  }
-  return out;
 }
 
 export async function removeThreadUploads(

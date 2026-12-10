@@ -452,6 +452,18 @@ interface CreateThreadInput {
   seedFromAgentId: string | null;
 }
 
+function composeSystemPrompt(
+  input: {
+    mainAgentId: string;
+    mode: ThreadMode | "provider";
+    toolsAvailable: boolean;
+    passive: boolean;
+  },
+  contextBlocks: readonly string[],
+): string {
+  return [buildSystemPrompt(input), ...contextBlocks].filter(Boolean).join("\n\n");
+}
+
 async function createThread(
   paseo: PaseoApi,
   settings: SidekickSettings,
@@ -518,17 +530,15 @@ async function createThread(
       }
     }
   }
-  const systemPrompt = [
-    buildSystemPrompt({
+  const systemPrompt = composeSystemPrompt(
+    {
       mainAgentId: input.mainAgentId,
       mode: promptMode,
       toolsAvailable: input.contextMode.toolsAvailable,
       passive: input.contextMode.passive,
-    }),
-    ...contextBlocks,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+    },
+    contextBlocks,
+  );
   const prompt = question;
 
   const now = Date.now();
@@ -770,11 +780,29 @@ export async function rebuildThread(
     (userAttachments?.length ? attachmentFallbackText(userAttachments) : "");
   const contextBlocks: string[] = [];
   const attachments: OutgoingAttachment[] = [];
+  let nextSyncCursor: ThreadRecord["syncCursor"] = null;
   if (contextMode.toolsAvailable) {
     contextBlocks.push(
       `${PROMPT_MARKERS.rebuildPrefix}。请先调用 MCP 工具 get_agent_activity 读取 agent ${oldAgentId} 的最近活动，了解该线程此前的问答与结论，继承其上下文与语气。${PROMPT_MARKERS.rebuildQuestion}`,
     );
   } else {
+    try {
+      const mainTail = await fetchTranscriptTail(paseo, thread.mainAgentId);
+      contextBlocks.push(
+        buildSnapshotText(mainTail, {
+          messages: PASSIVE_SNAPSHOT_MESSAGES,
+          includeDigest: settings.includeActionDigest,
+          budget: PASSIVE_SNAPSHOT_BUDGET,
+          passive: true,
+        }),
+      );
+      nextSyncCursor = {
+        unitsSeen: mainTail.units.length,
+        messagesSeen: mainTail.messagesSeen,
+      };
+    } catch (error) {
+      console.error("[bytheway] rebuild main snapshot failed", message(error));
+    }
     try {
       const tail = await fetchTranscriptTail(paseo, oldAgentId, 80);
       contextBlocks.push(
@@ -789,17 +817,15 @@ export async function rebuildThread(
       console.error("[bytheway] rebuild digest failed", message(error));
     }
   }
-  const systemPrompt = [
-    buildSystemPrompt({
+  const systemPrompt = composeSystemPrompt(
+    {
       mainAgentId: thread.mainAgentId,
       mode: promptMode,
       toolsAvailable: contextMode.toolsAvailable,
       passive: contextMode.passive,
-    }),
-    ...contextBlocks,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+    },
+    contextBlocks,
+  );
   const seed =
     effectiveQuestion ||
     (contextMode.toolsAvailable ? PROMPT_MARKERS.emptyRebuildSummary : PROMPT_MARKERS.emptyRebuildWait);
@@ -830,7 +856,7 @@ export async function rebuildThread(
       [META_MAIN_AGENT_ID]: thread.mainAgentId,
       [META_TITLE]: thread.title,
       [META_PINNED]: thread.pinned,
-      [META_SYNC_CURSOR]: null,
+      [META_SYNC_CURSOR]: nextSyncCursor as JsonValue,
       [META_UPDATED_AT]: now,
     },
     ...(settings.attachToMain ? { parent: thread.mainAgentId } : {}),
@@ -853,7 +879,7 @@ export async function rebuildThread(
     state: "open",
     stateReason: null,
     updatedAt: now,
-    syncCursor: null,
+    syncCursor: nextSyncCursor,
   };
   registry.upsertThread(record);
   console.log(`[bytheway] thread ${thread.id} rebuilt (agent ${handle.id})`);
