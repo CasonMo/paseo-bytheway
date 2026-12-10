@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildSystemPrompt,
   featuresToValues,
+  toolsInjectedFromConfig,
   type PaseoApi,
 } from "./context";
 
@@ -66,5 +67,21 @@ describe("buildSystemPrompt", () => {
     expect(prompt).toContain("Source agent id: agent-1");
     expect(prompt).toContain("首轮快照");
     expect(prompt).toContain("附件");
+  });
+});
+
+describe("toolsInjectedFromConfig", () => {
+  it("reads the current root-level daemon config shape", () => {
+    expect(toolsInjectedFromConfig({ mcp: { injectIntoAgents: true } })).toBe(true);
+    expect(toolsInjectedFromConfig({ mcp: { injectIntoAgents: false } })).toBe(false);
+  });
+
+  it("also accepts the legacy daemon-wrapped shape", () => {
+    expect(toolsInjectedFromConfig({ daemon: { mcp: { injectIntoAgents: true } } })).toBe(true);
+  });
+
+  it("treats malformed or missing config as unavailable", () => {
+    expect(toolsInjectedFromConfig(null)).toBe(false);
+    expect(toolsInjectedFromConfig({})).toBe(false);
   });
 });

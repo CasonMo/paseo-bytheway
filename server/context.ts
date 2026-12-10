@@ -288,12 +288,25 @@ export async function detectToolsAvailable(paseo: PaseoApi): Promise<boolean> {
   if (toolsCache && Date.now() - toolsCache.at < 60_000) return toolsCache.value;
   try {
     const { config } = await paseo.config.get();
-    const injected =
-      (config as { daemon?: { mcp?: { injectIntoAgents?: boolean } } }).daemon?.mcp
-        ?.injectIntoAgents === true;
+    const injected = toolsInjectedFromConfig(config);
     toolsCache = { value: injected, at: Date.now() };
     return injected;
   } catch {
     return toolsCache?.value ?? true;
   }
+}
+
+/** Paseo exposes daemon config either at the root or under `daemon`, depending on the caller. */
+export function toolsInjectedFromConfig(config: unknown): boolean {
+  const root = config as
+    | {
+        daemon?: { mcp?: { injectIntoAgents?: boolean } };
+        mcp?: { injectIntoAgents?: boolean };
+      }
+    | null
+    | undefined;
+  return (
+    root?.daemon?.mcp?.injectIntoAgents === true ||
+    root?.mcp?.injectIntoAgents === true
+  );
 }
