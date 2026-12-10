@@ -4,6 +4,7 @@ export {
   Icon,
   ProviderIcon,
   Markdown,
+  AgentChat,
   StreamedText,
   useToast,
   copyText,

@@ -10,6 +10,10 @@ describe("sidekick settings", () => {
     expect(sidekickSettings.schema.parse({}).chatDisplay).toBe("collapseTurns");
   });
 
+  it("uses the built-in transcript by default", () => {
+    expect(sidekickSettings.schema.parse({}).transcriptRenderer).toBe("builtin");
+  });
+
   it("enables model config memory when migrating older settings", () => {
     const migrated = sidekickSettings.migrate?.({ defaultModel: "follow" }, 3);
     expect(migrated).toMatchObject({ rememberModelConfig: true });
@@ -34,5 +38,15 @@ describe("sidekick settings", () => {
       notifyOnFinish: true,
       notifyOnPermission: true,
     });
+  });
+
+  it("adds the built-in transcript default when migrating v6 settings", () => {
+    const migrated = sidekickSettings.migrate?.({ defaultModel: "follow" }, 6);
+    expect(migrated).toMatchObject({ transcriptRenderer: "builtin" });
+  });
+
+  it("keeps an explicit transcript renderer when migrating", () => {
+    const migrated = sidekickSettings.migrate?.({ transcriptRenderer: "host" }, 6);
+    expect(migrated).toMatchObject({ transcriptRenderer: "host" });
   });
 });
