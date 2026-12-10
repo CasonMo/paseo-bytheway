@@ -30,7 +30,8 @@ export function OverlaySheet({
         left: 0,
         right: 0,
         bottom: 0,
-        zIndex: 100,
+        // 高于 header（200），保证浮层始终盖住面板头部。
+        zIndex: 300,
         justifyContent: "flex-end",
       }}
     >

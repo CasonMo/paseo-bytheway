@@ -4,6 +4,9 @@ export function panelStyles(theme: PluginTheme, compact: boolean) {
   return {
     root: { flex: 1, backgroundColor: theme.colors.surface0 },
     header: {
+      // 高于 transcript，避免下拉菜单和 hover tip 被 AgentChat 盖住。
+      position: "relative" as const,
+      zIndex: 200,
       paddingHorizontal: compact ? 12 : 14,
       paddingVertical: 8,
       gap: 8,
