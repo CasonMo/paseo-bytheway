@@ -5,6 +5,7 @@ import {
   resolveRememberedModelConfig,
   sanitizeRememberedModelConfig,
   sanitizeRememberedModelConfigMap,
+  splitModel,
   upsertRememberedModelConfig,
   type RememberedModelConfig,
 } from "./model-configs";
@@ -24,6 +25,14 @@ describe("model config keys", () => {
       "codex/backup/ZHIPU/GLM-5.3-Flash",
     );
     expect(modelConfigKey("", "model")).toBeNull();
+  });
+
+  it("splits provider from model ids containing slashes", () => {
+    expect(splitModel("codex/backup/ZHIPU/GLM-5.3-Flash")).toEqual({
+      provider: "codex",
+      model: "backup/ZHIPU/GLM-5.3-Flash",
+    });
+    expect(splitModel("model-only")).toEqual({ provider: null, model: "model-only" });
   });
 });
 

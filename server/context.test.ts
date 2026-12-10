@@ -3,7 +3,6 @@ import {
   buildSystemPrompt,
   featuresToValues,
   toolsInjectedFromConfig,
-  type PaseoApi,
 } from "./context";
 
 describe("featuresToValues", () => {

@@ -16,6 +16,13 @@ export type ThreadMode = z.infer<typeof threadModeSchema>;
 export const featureValuesSchema = z.record(z.string(), z.unknown());
 export type FeatureValues = z.infer<typeof featureValuesSchema>;
 
+/** 外部输入的功能项：只接受标量，并限制 key 数与字符串长度。 */
+export const featureValuesInputSchema = z
+  .record(z.string().min(1).max(100), z.union([z.boolean(), z.string().max(2000)]))
+  .refine((values) => Object.keys(values).length <= 50, {
+    message: "too many feature values",
+  });
+
 export const threadStateSchema = z.enum(["open", "stopped", "dead"]);
 export type ThreadState = z.infer<typeof threadStateSchema>;
 
@@ -68,8 +75,6 @@ export const userAttachmentSchema = z
   .refine((item) => item.kind !== "image" || item.mimeType.startsWith("image/"), {
     message: "image attachment must have an image/* mimeType",
   });
-export type UserAttachmentInput = z.infer<typeof userAttachmentSchema>;
-
 export const userAttachmentsSchema = z
   .array(userAttachmentSchema)
   .max(MAX_ATTACHMENT_COUNT)
@@ -116,7 +121,7 @@ export const threadsAsk = defineRpc({
       model: z.string().min(1).max(200).optional(),
       modeId: z.string().min(1).max(200).nullable().optional(),
       thinkingOptionId: z.string().min(1).max(200).nullable().optional(),
-      featureValues: featureValuesSchema.optional(),
+      featureValues: featureValuesInputSchema.optional(),
       /** 换模型/模式新开线程时：接续的旧线程 agent id（新线程会读取其上下文）。 */
       continuationOf: z.string().min(1).optional(),
       clientRequestId: z.string().min(1).max(200).optional(),
@@ -166,7 +171,7 @@ export const threadsRebuild = defineRpc({
     model: z.string().min(1).max(200).optional(),
     modeId: z.string().min(1).max(200).nullable().optional(),
     thinkingOptionId: z.string().min(1).max(200).nullable().optional(),
-    featureValues: featureValuesSchema.optional(),
+    featureValues: featureValuesInputSchema.optional(),
   }),
   output: z.object({ threadId: z.string(), agentId: z.string() }),
 });

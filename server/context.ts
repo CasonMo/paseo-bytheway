@@ -1,5 +1,5 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
-import { PROMPT_MARKERS } from "../shared/prompt-markers";
+import { PROMPT_MARKERS } from "./prompt-markers";
 import type { ThreadMode } from "../shared/types";
 import { snapshotFeatureValues } from "../shared/controls";
 

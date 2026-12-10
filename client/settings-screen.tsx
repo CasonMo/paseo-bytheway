@@ -1,13 +1,8 @@
 import { type PluginSurfaceProps, useSettings } from "@getpaseo/plugin/client";
 import { useTranslation } from "@getpaseo/plugin/client";
-import {
-  SettingsInput,
-  SettingsSection,
-  SettingsSelect,
-  SettingsSwitch,
-} from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
+import { SettingsInput, SettingsSection, SettingsSelect, SettingsSwitch } from "./host-ui";
 import { messages } from "./messages";
 import { sidekickSettings, type SidekickSettings } from "../shared/settings";
 import { PLUGIN_VERSION } from "../shared/meta";

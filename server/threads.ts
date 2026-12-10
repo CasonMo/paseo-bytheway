@@ -1,15 +1,15 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { randomUUID } from "node:crypto";
-import { PROMPT_MARKERS } from "../shared/prompt-markers";
+import { PROMPT_MARKERS } from "./prompt-markers";
 import type { ThreadRuntimeStatus } from "../shared/contracts";
 import {
   attachmentFallbackText,
-  splitUserAttachments,
+  splitImages,
   type UserAttachment,
 } from "../shared/attachments";
 import type { SidekickSettings } from "../shared/settings";
 import type { ThreadMode, ThreadRecord } from "../shared/types";
-import type { EffectiveAgentConfig } from "../shared/model-configs";
+import { splitModel, type EffectiveAgentConfig } from "../shared/model-configs";
 import { resolveSendBehavior, type AppliedBehavior } from "../shared/send-behavior";
 import { inheritedThinkingOptionId, resolveRequestedThinkingOptionId } from "../shared/thinking";
 import {
@@ -39,9 +39,6 @@ import {
 export type PaseoApi = PluginHandlerContext["paseo"];
 type AgentHandle = ReturnType<PaseoApi["agents"]["ref"]>;
 type AgentSnapshot = NonNullable<Awaited<ReturnType<AgentHandle["refresh"]>>>["agent"];
-type WorkspaceHandle = ReturnType<PaseoApi["workspaces"]["ref"]>;
-type CreateOptions = Parameters<WorkspaceHandle["agents"]["create"]>[0];
-type Attachment = NonNullable<CreateOptions["attachments"]>[number];
 type OutgoingTextAttachment = { type: "text"; mimeType: "text/plain"; title: string; text: string };
 type OutgoingAttachment = OutgoingTextAttachment | UploadedFileAttachment;
 type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
@@ -134,12 +131,6 @@ function truncateOneLine(text: string, max = TITLE_MAX): string {
 
 function textAttachment(title: string, text: string): OutgoingTextAttachment {
   return { type: "text", mimeType: "text/plain", title, text };
-}
-
-/** 解析 "provider/model"（provider 恒为第一段，兼容模型 id 含 "/"）。 */
-function splitModel(value: string): { provider: string | null; model: string } {
-  const slash = value.indexOf("/");
-  return slash > 0 ? { provider: value.slice(0, slash), model: value.slice(slash + 1) } : { provider: null, model: value };
 }
 
 function effectiveConfigFromThread(thread: ThreadRecord): EffectiveAgentConfig {
@@ -381,7 +372,7 @@ async function continueThread(
   }
 
   const userAttachments = input.attachments ?? [];
-  const { images } = splitUserAttachments(userAttachments);
+  const images = splitImages(userAttachments);
   const messageId = randomUUID();
   if (userAttachments.length > 0) {
     attachments.push(...(await saveMessageAttachments(thread.id, messageId, userAttachments)));
@@ -501,7 +492,7 @@ async function createThread(
   }
 
   const userAttachments = input.attachments ?? [];
-  const { images } = splitUserAttachments(userAttachments);
+  const images = splitImages(userAttachments);
   const messageId = randomUUID();
   if (userAttachments.length > 0) {
     attachments.push(...(await saveMessageAttachments(threadId, messageId, userAttachments)));
@@ -830,7 +821,7 @@ export async function rebuildThread(
     effectiveQuestion ||
     (contextMode.toolsAvailable ? PROMPT_MARKERS.emptyRebuildSummary : PROMPT_MARKERS.emptyRebuildWait);
 
-  const { images } = splitUserAttachments(userAttachments ?? []);
+  const images = splitImages(userAttachments ?? []);
   const messageId = randomUUID();
   if ((userAttachments ?? []).length > 0) {
     attachments.push(...(await saveMessageAttachments(thread.id, messageId, userAttachments ?? [])));

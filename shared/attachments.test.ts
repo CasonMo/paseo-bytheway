@@ -4,7 +4,7 @@ import {
   MAX_ATTACHMENT_BASE64_CHARS,
   MAX_ATTACHMENT_COUNT,
   MAX_TOTAL_BASE64_CHARS,
-  splitUserAttachments,
+  splitImages,
   type UserAttachment,
 } from "./attachments";
 import { threadsAsk, userAttachmentSchema, userAttachmentsSchema } from "./contracts";
@@ -67,19 +67,33 @@ describe("threadsAsk input", () => {
       threadsAsk.input.safeParse({ ...base, question: "", attachments: [attachment()] }).success,
     ).toBe(true);
   });
+
+  it("rejects non-scalar or oversized feature values", () => {
+    expect(
+      threadsAsk.input.safeParse({
+        ...base,
+        question: "hi",
+        featureValues: { nested: { value: true } },
+      }).success,
+    ).toBe(false);
+    const tooMany = Object.fromEntries(
+      Array.from({ length: 51 }, (_, index) => [`feature_${index}`, true]),
+    );
+    expect(
+      threadsAsk.input.safeParse({ ...base, question: "hi", featureValues: tooMany }).success,
+    ).toBe(false);
+  });
 });
 
-describe("splitUserAttachments", () => {
-  it("routes images and files to their channels", () => {
+describe("splitImages", () => {
+  it("keeps images and drops files", () => {
     const image = attachment({ kind: "image", fileName: "shot.png", mimeType: "image/png" });
     const file = attachment();
-    const { images, files } = splitUserAttachments([image, file]);
-    expect(images).toEqual([{ data: image.data, mimeType: "image/png" }]);
-    expect(files).toEqual([{ fileName: "notes.txt", mimeType: "text/plain", data: file.data }]);
+    expect(splitImages([image, file])).toEqual([{ data: image.data, mimeType: "image/png" }]);
   });
 
   it("handles empty input", () => {
-    expect(splitUserAttachments([])).toEqual({ images: [], files: [] });
+    expect(splitImages([])).toEqual([]);
   });
 });
 
