@@ -1968,7 +1968,9 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               }
             }}
           >
-            {targetProvider ? <ProviderIcon provider={targetProvider} size={12} /> : null}
+            {targetProvider ? (
+              <ProviderIcon provider={targetProvider} size={12} color={theme.colors.foregroundMuted} />
+            ) : null}
             <Text numberOfLines={1} ellipsizeMode="tail" style={styles.modelChipText}>
               {currentModelLabel}
             </Text>
@@ -2256,7 +2258,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                     style={[styles.chip, active ? { borderColor: theme.colors.accent } : null]}
                     onPress={() => setPickerProvider(entry.id)}
                   >
-                    <ProviderIcon provider={entry.id} size={12} />
+                    <ProviderIcon provider={entry.id} size={12} color={theme.colors.foregroundMuted} />
                     <Text style={{ color: active ? theme.colors.accent : theme.colors.foregroundMuted, fontSize: 11 }}>
                       {entry.label}
                     </Text>
@@ -2313,7 +2315,11 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               >
                 <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8 }}>
                   {effectivePickerProvider ? (
-                    <ProviderIcon provider={effectivePickerProvider} size={12} />
+                    <ProviderIcon
+                      provider={effectivePickerProvider}
+                      size={12}
+                      color={theme.colors.foregroundMuted}
+                    />
                   ) : null}
                   <Text
                     numberOfLines={1}
