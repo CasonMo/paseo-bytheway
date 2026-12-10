@@ -7,8 +7,9 @@ main session keeps working, and nothing is written to the main transcript.
 
 Each side thread is backed by a temporary agent in the same workspace:
 
-- When a thread starts (from the panel or the `/btw`-family commands), the plugin reads
-  the main session's recent conversation into the side agent's systemPrompt and sends the
+- When a thread starts (from the panel or the `/btw`-family commands), the plugin puts a
+  main-session brief (title, cwd, latest user message) in the side agent's systemPrompt,
+  sends the first-turn history snapshot as a `main-session-context.md` attachment, and sends the
   question to that agent;
 - The host `AgentChat` renders the side agent's timeline live (text, thinking, tool calls,
   todos, permissions, and Gen-UI), while the plugin keeps its own composer below it;
@@ -53,11 +54,13 @@ Each side thread is backed by a temporary agent in the same workspace:
 - The Command Center can open the ByTheWay panel and its settings;
 - The threads dropdown can copy a thread's agent id to the clipboard (for handing the
   agent to another tool);
+- The thread menu can pin or unpin a thread; pinned threads stay at the top of the list,
+  and the pin state is stored in agent metadata so it survives a lost plugin registry;
 - Each thread tab has a ✕ that archives that thread in one click;
 - When a thread starts with a question, the first side-agent message is that question. An
-  empty rebuild sends a short placeholder prompt. The first-turn context snapshot and
-  continuation/rebuild instructions live in the agent's systemPrompt, so they do not appear
-  in the AgentChat transcript;
+  empty rebuild sends a short placeholder prompt. The main-session brief and
+  continuation/rebuild instructions live in the agent's systemPrompt; the first-turn history
+  snapshot is a visible `main-session-context.md` attachment in the AgentChat transcript;
 - The top-right Issue action opens this repository's GitHub issue form in your system
   browser only when you click it; icon-only controls show hover tooltips on desktop;
 - On desktop the panel composer sends with Enter and inserts a newline with Shift+Enter
@@ -110,11 +113,13 @@ clients, the composer lifts above the on-screen keyboard while it is open.
   context assembly and UI display), plus child-agent metadata and provider subagent status
   events for the composer Subagent manager;
 - Writes: the local plugin data directory `~/.paseo/plugin-data/paseo-bytheway/`
-  (thread registry, model settings memory, and the attachments you upload — images and
-  files — under `uploads/<threadId>/<messageId>/`; model memory contains only control
+  (thread registry, model settings memory, and the non-image files you upload under
+  `uploads/<threadId>/<messageId>/`; images use Paseo's native image channel and are not
+  copied to disk; model memory contains only control
   ids/values, no transcript
   content, and keeps the 50 most recently used models). Removing a thread deletes its
-  upload directory; a periodic sweep removes upload directories older than 14 days;
+  upload directory; a periodic sweep removes only orphaned upload directories older than
+  14 days;
 - Network: remote images in side-chat messages load directly from their HTTP(S) URLs on
   the client, so the image host receives that request and the client's network address.
   Side-chat questions, context snapshots, attachments, and tool results are sent to the model
@@ -162,9 +167,10 @@ clients, the composer lifts above the on-screen keyboard while it is open.
   its thread RPC, so Send while running, model-config memory, attachments, experimental cancel,
   the Subagent pill, and the background-work row keep working. The plugin's permission policy
   and timeouts still apply; approvals are shown in the host chat when asking is allowed.
-- The first-turn snapshot, continuation instructions, and rebuild instructions live in the
-  side agent's systemPrompt, so the transcript starts with the plain user question. Passive
-  sync increments after the first turn are sent as attachments and appear in the host chat.
+- The main-session brief, continuation instructions, and rebuild instructions live in the
+  side agent's systemPrompt; the first-turn history snapshot is sent as a visible
+  `main-session-context.md` attachment so the transcript starts with the plain user question plus
+  that context file. Passive sync increments after the first turn are also sent as attachments.
 - Non-image attachments are referenced by local path: the side agent needs its file-reading
   tools to open them (read-only modes can still read). Attachment picking and clipboard paste
   require the desktop (web) client; mobile clients send text as before.

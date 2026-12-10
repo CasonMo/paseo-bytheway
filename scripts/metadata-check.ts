@@ -3,10 +3,10 @@ import { sidekickSettings } from "../shared/settings";
 import {
   askThread,
   pinThread,
-  recoverThreadsFromAgents,
   removeThread,
   renameThread,
 } from "../server/threads";
+import { recoverThreadsFromAgents } from "../server/thread-recovery";
 import { getThread } from "../server/registry";
 import { connectLocalClient } from "./local-client";
 

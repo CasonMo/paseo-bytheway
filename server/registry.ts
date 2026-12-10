@@ -16,6 +16,15 @@ interface PersistedState {
   requestIds: Record<string, string>;
 }
 
+function normalizeSyncCursor(value: unknown): ThreadRecord["syncCursor"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const epoch = (value as { epoch?: unknown }).epoch;
+  const seq = (value as { seq?: unknown }).seq;
+  if (typeof epoch !== "string" || epoch.length === 0) return null;
+  if (typeof seq !== "number" || !Number.isFinite(seq)) return null;
+  return { epoch, seq };
+}
+
 const dir = join(homedir(), ".paseo", "plugin-data", "paseo-bytheway");
 const file = join(dir, "threads.json");
 const MAX_REQUEST_IDS = 50;
@@ -41,7 +50,8 @@ export function ensureLoaded(): Promise<void> {
           thinkingOptionId: record.thinkingOptionId ?? null,
           featureValues: record.featureValues ?? {},
           stateReason: record.stateReason ?? null,
-          syncCursor: record.syncCursor ?? null,
+          syncCursor: normalizeSyncCursor(record.syncCursor),
+          contextBriefVersion: record.contextBriefVersion ?? 0,
         });
       }
       if (parsed.requestIds && typeof parsed.requestIds === "object") {
@@ -73,10 +83,17 @@ export function newThreadId(): string {
   return `sk_${Date.now().toString(36)}_${idSeq.toString(36)}`;
 }
 
+/** 线程展示顺序：置顶优先，其次最近更新。 */
+export function sortThreads(records: readonly ThreadRecord[]): ThreadRecord[] {
+  return [...records].sort(
+    (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt,
+  );
+}
+
 export function listThreads(mainAgentId: string): ThreadRecord[] {
-  return [...threads.values()]
-    .filter((thread) => thread.mainAgentId === mainAgentId)
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
+  return sortThreads(
+    [...threads.values()].filter((thread) => thread.mainAgentId === mainAgentId),
+  );
 }
 
 export function getThread(threadId: string): ThreadRecord | undefined {

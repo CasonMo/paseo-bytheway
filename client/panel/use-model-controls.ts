@@ -1,21 +1,13 @@
-import { useAgent, useComposers, usePaseo, useRpc } from "@getpaseo/plugin/client";
+import { useAgent, useComposers, usePaseo } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  modelConfigsList,
-  type RememberedModelConfigView,
-  type ThreadMode,
-  type ThreadView,
-} from "../../shared/contracts";
+import { type ThreadMode, type ThreadView } from "../../shared/contracts";
 import {
   agentFeatureValues,
   defaultProviderModeId,
-  mergeFeatureDefaults,
   sameFeatureValues,
   sanitizeFeatureValues,
   scalarFeatureValues,
   threadModeForProviderMode,
-  type ProviderFeatureLike,
-  type ProviderModeLike,
 } from "../../shared/controls";
 import {
   modelConfigKey,
@@ -30,30 +22,12 @@ import {
 import { useToast } from "../host-ui";
 import { useT } from "../i18n";
 import { messageOf } from "../errors";
-import type { ModelOption, ProviderCatalogEntry, ThinkingOption } from "./types";
+import type { ThinkingOption } from "./types";
+import { useModelMemory } from "./use-model-memory";
+import { useProviderCatalog } from "./use-provider-catalog";
+import { useThreadControlCatalog } from "./use-thread-controls";
 
 const NO_THINKING_OPTIONS: ThinkingOption[] = [];
-
-interface ProviderModelLike {
-  id: string;
-  label: string;
-  isSelectable?: boolean;
-  thinkingOptions?: ThinkingOption[];
-  defaultThinkingOptionId?: string;
-}
-
-function mapModelOptions(models: ProviderModelLike[] | undefined): ModelOption[] {
-  return (models ?? [])
-    .filter((model) => model.isSelectable !== false)
-    .map((model) => ({
-      id: model.id,
-      label: model.label,
-      thinkingOptions: model.thinkingOptions ?? [],
-      ...(model.defaultThinkingOptionId
-        ? { defaultThinkingOptionId: model.defaultThinkingOptionId }
-        : {}),
-    }));
-}
 
 interface MainRuntime {
   modeId: string | null;
@@ -85,106 +59,47 @@ export function useModelControls(input: {
 
   useEffect(() => {
     let cancelled = false;
-    void paseo.agents
-      .ref(agentId)
+    const handle = paseo.agents.ref(agentId);
+    const apply = (agent: {
+      currentModeId?: string | null;
+      features?: ReadonlyArray<{ id: string; value?: boolean | string | null }> | null;
+      options?: Record<string, unknown> | null;
+    }) => {
+      if (cancelled) return;
+      setMainRuntime({
+        modeId: agent.currentModeId ?? null,
+        featureValues: agentFeatureValues(agent),
+      });
+    };
+    void handle
       .refresh()
       .then((snapshot) => {
-        if (cancelled || !snapshot) return;
-        setMainRuntime({
-          modeId: snapshot.agent.currentModeId ?? null,
-          featureValues: agentFeatureValues(snapshot.agent),
-        });
+        if (snapshot) apply(snapshot.agent);
       })
       .catch(() => {});
+    const unsubscribe = handle.subscribe((update) => {
+      if (update.kind !== "remove") apply(update.agent);
+    });
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, [paseo, agentId]);
 
-  const modelConfigsRpc = useRpc(modelConfigsList);
-  const [rememberedModelConfigs, setRememberedModelConfigs] = useState<
-    Record<string, RememberedModelConfigView>
-  >({});
-
-  const loadModelConfigs = useCallback(async () => {
-    if (!rememberModelConfig) {
-      setRememberedModelConfigs({});
-      return;
-    }
-    try {
-      const result = await modelConfigsRpc({});
-      setRememberedModelConfigs(result.configs);
-    } catch {
-      // Memory is optional; keep the current map when the daemon is unavailable.
-    }
-  }, [modelConfigsRpc, rememberModelConfig]);
-
-  useEffect(() => {
-    void loadModelConfigs();
-  }, [loadModelConfigs]);
-
-  const [providerCatalog, setProviderCatalog] = useState<ProviderCatalogEntry[]>([]);
-  const [pickerProvider, setPickerProvider] = useState<string | null>(null);
-
-  // 跨 Provider 模型目录：一次 snapshot 取全部，失败时退回主会话 provider
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      type SnapshotEntry = {
-        provider: string;
-        label?: string;
-        enabled?: boolean;
-        status?: string;
-        models?: ProviderModelLike[];
-      };
-      try {
-        const result = await paseo.providers.snapshot();
-        const entries = ((result as unknown as { entries?: SnapshotEntry[] }).entries ?? [])
-          .filter((entry) => entry.enabled !== false && entry.status === "ready")
-          .map((entry) => ({
-            id: entry.provider,
-            label: entry.label || entry.provider,
-            models: mapModelOptions(entry.models),
-          }))
-          .filter((entry) => entry.models.length > 0);
-        if (entries.length > 0) {
-          if (!cancelled) setProviderCatalog(entries);
-          return;
-        }
-        throw new Error("snapshot empty");
-      } catch {
-        const provider = mainAgent?.provider;
-        if (!provider) {
-          if (!cancelled) setProviderCatalog([]);
-          return;
-        }
-        try {
-          const result = await paseo.providers.listModels(provider);
-          const models = mapModelOptions(result.models);
-          if (!cancelled) setProviderCatalog([{ id: provider, label: provider, models }]);
-        } catch {
-          if (!cancelled) setProviderCatalog([]);
-        }
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [paseo, mainAgent?.provider]);
+  const { providerCatalog, pickerProvider, setPickerProvider } = useProviderCatalog(
+    mainAgent?.provider,
+  );
+  const { rememberedModelConfigs, loadModelConfigs } = useModelMemory(rememberModelConfig);
 
   const [modelOverride, setModelOverride] = useState<string | null>(null);
   const [thinkingChoice, setThinkingChoice] = useState<ThinkingChoice>({ mode: "follow" });
   const [thinkingModalOpen, setThinkingModalOpen] = useState(false);
-  const [modeCatalog, setModeCatalog] = useState<ProviderModeLike[]>([]);
-  const [featureCatalog, setFeatureCatalog] = useState<ProviderFeatureLike[]>([]);
   const [selectedModeId, setSelectedModeId] = useState<string | null>(null);
   const [featureValues, setFeatureValues] = useState<Record<string, unknown>>({});
   const [modeTouched, setModeTouched] = useState(false);
   const [featuresTouched, setFeaturesTouched] = useState(false);
   const [modeModalOpen, setModeModalOpen] = useState(false);
   const [featureModalId, setFeatureModalId] = useState<string | null>(null);
-  const [controlsKey, setControlsKey] = useState<string | null>(null);
   const restoredModelKeyRef = useRef<string | null>(null);
   const [modelModalOpen, setModelModalOpen] = useState(false);
   const [runSettingsOpen, setRunSettingsOpen] = useState(false);
@@ -268,49 +183,15 @@ export function useModelControls(input: {
         ? mainThinkingOptionId
         : null
       : thinkingChoice.id;
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!targetProvider || !targetModel || !mainCwd) {
-      setModeCatalog([]);
-      setFeatureCatalog([]);
-      setControlsKey(null);
-      return;
-    }
-    setFeatureCatalog([]);
-    setControlsKey(null);
-    const load = async () => {
-      const [modeResult, featureResult] = await Promise.all([
-        paseo.providers.listModes(targetProvider).catch(() => null),
-        paseo.providers
-          .listFeatures({
-            provider: `${targetProvider}/${targetModel}`,
-            cwd: mainCwd,
-            ...(selectedModeId ? { modeId: selectedModeId } : {}),
-            ...(thinkingDraftOptionId ? { thinkingOptionId: thinkingDraftOptionId } : {}),
-          })
-          .catch(() => null),
-      ]);
-      if (cancelled) return;
-      setModeCatalog((modeResult?.modes ?? []) as ProviderModeLike[]);
-      const features = (featureResult?.features ?? []) as ProviderFeatureLike[];
-      setFeatureCatalog(features);
-      setFeatureValues((current) => mergeFeatureDefaults(current, features));
-      setControlsKey(`${targetProvider}/${targetModel}`);
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [
+  const { modeCatalog, featureCatalog, controlsKey } = useThreadControlCatalog({
     paseo,
     targetProvider,
     targetModel,
     mainCwd,
     selectedModeId,
-    thinkingChoice.mode,
     thinkingDraftOptionId,
-  ]);
+    setFeatureValues,
+  });
 
   const selectedFeatureValuesKey = JSON.stringify(
     Object.entries(selected?.featureValues ?? {}).sort(([left], [right]) =>

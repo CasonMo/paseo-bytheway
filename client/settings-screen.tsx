@@ -18,43 +18,71 @@ const intRanges: Partial<Record<FieldKey, { min: number; max: number }>> = {
 
 export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const settings = useSettings(sidekickSettings);
-  const ready = settings.status === "ready";
-  const values = settings.status === "ready" ? settings.values : null;
-  const valuesRef = useRef<SidekickSettings | null>(null);
-  if (values) valuesRef.current = values;
+  const serverValues = settings.status === "ready" ? settings.values : null;
+  const [draft, setDraft] = useState<SidekickSettings | null>(null);
+  const draftRef = useRef<SidekickSettings | null>(null);
+  const dirtyRef = useRef(false);
+  const savingRef = useRef(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushRef = useRef<() => Promise<void>>(async () => {});
+  const syncedRevisionRef = useRef<string | null>(null);
+  const revision = "revision" in settings ? settings.revision : null;
+  const ready = settings.status === "ready" && (draft ?? serverValues) !== null;
+  const values = draft ?? serverValues;
 
   const { t } = useTranslation(messages);
 
   const [saveError, setSaveError] = useState<string | null>(null);
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   useEffect(() => {
-    const map = timers.current;
+    if (!serverValues || dirtyRef.current || savingRef.current) return;
+    if (!revision || syncedRevisionRef.current === revision) return;
+    syncedRevisionRef.current = revision;
+    const next = { ...serverValues };
+    draftRef.current = next;
+    setDraft(next);
+  }, [serverValues, revision]);
+
+  const flush = async (): Promise<void> => {
+    const next = draftRef.current;
+    if (!next || settings.status !== "ready") return;
+    savingRef.current = true;
+    dirtyRef.current = false;
+    try {
+      await settings.save(next, settings.revision);
+      setSaveError(null);
+    } catch (error) {
+      dirtyRef.current = true;
+      setSaveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      savingRef.current = false;
+    }
+  };
+  flushRef.current = flush;
+
+  useEffect(() => {
     return () => {
-      for (const timer of map.values()) clearTimeout(timer);
-      map.clear();
+      if (timerRef.current) clearTimeout(timerRef.current);
+      if (dirtyRef.current) void flushRef.current();
     };
   }, []);
 
   const save = (patch: Partial<SidekickSettings>) => {
-    const current = valuesRef.current;
+    const current = draftRef.current;
     if (!ready || !current) return;
-    void settings
-      .save({ ...current, ...patch } as SidekickSettings, settings.revision)
-      .then(() => setSaveError(null))
-      .catch((error) => setSaveError(error instanceof Error ? error.message : String(error)));
+    const next = { ...current, ...patch } as SidekickSettings;
+    draftRef.current = next;
+    setDraft(next);
+    dirtyRef.current = true;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      void flushRef.current();
+    }, 600);
   };
 
-  const saveDebounced = (key: FieldKey, value: unknown, delay = 600) => {
-    const existing = timers.current.get(key);
-    if (existing) clearTimeout(existing);
-    timers.current.set(
-      key,
-      setTimeout(() => {
-        timers.current.delete(key);
-        save({ [key]: value } as Partial<SidekickSettings>);
-      }, delay),
-    );
+  const saveDebounced = (key: FieldKey, value: unknown) => {
+    save({ [key]: value } as Partial<SidekickSettings>);
   };
 
   const saveInt = (key: FieldKey, raw: string) => {
@@ -123,6 +151,7 @@ export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
             { label: t("set.snap6"), value: "6" },
             { label: t("set.snap12"), value: "12" },
             { label: t("set.snap30"), value: "30" },
+            { label: t("set.snap50"), value: "50" },
           ]}
           onValueChange={(value) => save({ snapshotDepth: Number.parseInt(value, 10) })}
         />

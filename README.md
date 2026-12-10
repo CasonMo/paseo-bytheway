@@ -6,12 +6,12 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 ## 功能
 
 - **AgentChat 会话**：侧聊会话固定由宿主 `AgentChat` 渲染，Gen-UI 的 `ui` 块、工具卡片、diff、审批与 agent tab 一致；插件只保留自己的输入框（模型/思考/Mode/Feature、附件、排队发送、stop）以及输入框上方的 Subagent/后台任务胶囊。“主会话”胶囊已移除，AgentChat 自带父代理入口。
-- **实时线程目录**：订阅 Paseo 的 agent_update 实时刷新线程状态；列表元数据每 60 秒兜底刷新，服务端一次 `agents.list` 批量映射，不再逐线程 refresh；workspace badge 用共享客户端订阅，不再轮询 `threadsSummary`。
+- **实时线程目录**：订阅 Paseo 的 agent_update 实时刷新线程状态；列表元数据每 60 秒兜底刷新，服务端一次 `agents.list` 批量映射，不再逐线程 refresh；workspace badge 用共享客户端订阅，不再轮询 `threadsSummary`；线程菜单支持置顶/取消置顶，置顶项始终排在最前。
 - **线程化**：`/btw` 续聊、`/btw-new` 新开；新线程默认继承主会话原有 Mode/思考/Features；`/fork` 克隆当前会话。
 - **Subagent 管理**：当前侧聊 agent 派生的 Paseo 子 agent 与 provider 原生 subagent 统一显示在输入框上方的浮动胶囊里；没有 subagent 时整块隐藏，有运行中的 subagent 时显示实时数量。点开可查看状态、打开详情、分离或归档 Paseo 子 agent，并可批量归档已完成项；provider 原生 subagent 仅支持查看。
-- **上下文**：默认「agent 直连」——systemPrompt 写入 source agent id，并要求每条用户消息先调用 `get_agent_activity` 读取主会话最新进展；首轮轻量快照写入 systemPrompt，不显示在会话里。工具不可用时降级为被动增量同步，后续增量以附件形式随消息发送。
+- **上下文**：systemPrompt 始终写入主会话概览（标题、目录、最近用户消息）与 source agent id，并要求每条用户消息优先调用 `get_agent_activity` 读取最新进展；首轮历史快照作为可见的 `main-session-context.md` 附件发送。工具不可用时降级为被动增量同步：按 timeline 的 `{epoch, seq}` 游标只补主会话新增内容，发送成功后才推进游标。
 - **图片/文件附件**：输入框回形针按钮选择图片或文件，桌面端也可直接从剪贴板粘贴图片/文件；图片走 Paseo 原生图片通道直达模型，其它文件落盘到插件数据目录后以路径引用（侧聊 agent 用文件工具读取）。最多 8 个、单文件 ≤ 10MB、合计 ≤ 20MB；可以不输文字只发附件。已发送的附件由 AgentChat 在会话里显示。选择/粘贴目前仅桌面（web）端支持，移动端照常发文本。
-- **转录零落盘**：Paseo agent 转录是唯一数据源；插件只持久化线程注册表、模型配置记忆与用户上传的附件副本（图片与文件，按 线程/消息 分组于 `~/.paseo/plugin-data/paseo-bytheway/uploads/`），不复制问答正文；删除线程时清理其附件，遗留附件目录 14 天后自动清扫。
+- **转录零落盘**：Paseo agent 转录是唯一数据源；插件只持久化线程注册表、模型配置记忆与非图片附件副本（按 线程/消息 分组于 `~/.paseo/plugin-data/paseo-bytheway/uploads/`），不复制问答正文；删除线程时清理其附件，未知线程的遗留目录 14 天后自动清扫。
 - **权限处理**：新线程继承主会话的 Mode、思考档与 provider features（如 opencode `auto_accept`），权限默认与主会话一致；插件权限策略与超时仍在 server 端生效，审批 UI 由 AgentChat 在会话内展示。
 - **停止**：先尝试 MCP 辅助取消，5 秒未生效自动提示「打开标签页停止」。
 - **后台任务**：输入框上方显示侧聊 agent 的 background work，可一键停止；打断后的旧工具不会看起来永远卡在 running。
@@ -41,7 +41,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 ```bash
 npm install
 npm run typecheck   # TypeScript
-npm test            # vitest（设置 / 上下文 / 发送行为）
+npm test            # vitest（设置 / 上下文游标 / 附件 / 线程生命周期）
 npm run smoke       # 端到端：直连本地 daemon（使用 ~/.paseo/local-credential）
 npm run busy-behavior-check  # 运行中发送：busy→queue 当前轮结束后发送（需本地 daemon）
 npm run thinking-switch-check # 校验同一 subagent 的思考档真实切换（需本地 daemon）

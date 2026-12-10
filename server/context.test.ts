@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildSessionBrief,
   buildSystemPrompt,
   featuresToValues,
   toolsInjectedFromConfig,
@@ -64,8 +65,23 @@ describe("buildSystemPrompt", () => {
       passive: true,
     });
     expect(prompt).toContain("Source agent id: agent-1");
-    expect(prompt).toContain("首轮快照");
+    expect(prompt).toContain("主会话概览");
     expect(prompt).toContain("附件");
+  });
+});
+
+describe("buildSessionBrief", () => {
+  it("always includes session identity even without history", () => {
+    const brief = buildSessionBrief({
+      mainAgentId: "agent-1",
+      title: "在 GitHub 查找 acme-project 相关仓库",
+      cwd: "/Users/example/acme-project",
+      provider: "qoder-cn",
+      model: "qmodel_latest",
+      tail: null,
+    });
+    expect(brief).toContain("主会话标题: 在 GitHub 查找 acme-project 相关仓库");
+    expect(brief).toContain("工作目录: /Users/example/acme-project");
   });
 });
 

@@ -1,7 +1,5 @@
-import type { PluginHandlerContext } from "@getpaseo/plugin/server";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { PROMPT_MARKERS } from "./prompt-markers";
-import type { ThreadRuntimeStatus } from "../shared/contracts";
 import {
   attachmentFallbackText,
   splitImages,
@@ -16,112 +14,49 @@ import {
   agentFeatureValues,
   defaultProviderModeId,
   inheritedProviderModeId,
-  sameFeatureValues,
   threadModeForProviderMode,
 } from "../shared/controls";
 import {
   buildIncrementText,
+  buildSessionBrief,
   buildSnapshotText,
   buildSystemPrompt,
   detectToolsAvailable,
+  fetchTranscriptAfter,
   fetchTranscriptTail,
   PASSIVE_SNAPSHOT_BUDGET,
   PASSIVE_SNAPSHOT_MESSAGES,
 } from "./context";
 import * as registry from "./registry";
+import { removeThreadUploads, saveMessageAttachments } from "./uploads";
 import {
-  removeThreadUploads,
-  saveMessageAttachments,
-  sweepStaleUploads,
-  type UploadedFileAttachment,
-} from "./uploads";
+  clearThreadMetadata,
+  writeThreadMetadata,
+  type PaseoApi,
+} from "./thread-metadata";
+import {
+  spawnSideAgent,
+  type OutgoingAttachment,
+  type OutgoingTextAttachment,
+} from "./thread-spawn";
 
-export type PaseoApi = PluginHandlerContext["paseo"];
-type AgentHandle = ReturnType<PaseoApi["agents"]["ref"]>;
-type AgentSnapshot = NonNullable<Awaited<ReturnType<AgentHandle["refresh"]>>>["agent"];
-type OutgoingTextAttachment = { type: "text"; mimeType: "text/plain"; title: string; text: string };
-type OutgoingAttachment = OutgoingTextAttachment | UploadedFileAttachment;
-type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
+export type { PaseoApi } from "./thread-metadata";
 
 const TITLE_MAX = 60;
-const META_THREAD_ID = "bytheway.threadId";
-const META_MAIN_AGENT_ID = "bytheway.mainAgentId";
-const META_TITLE = "bytheway.title";
-const META_PINNED = "bytheway.pinned";
-const META_SYNC_CURSOR = "bytheway.syncCursor";
-const META_UPDATED_AT = "bytheway.updatedAt";
-
-function threadMetadata(record: ThreadRecord): Record<string, JsonValue> {
-  return {
-    [META_THREAD_ID]: record.id,
-    [META_MAIN_AGENT_ID]: record.mainAgentId,
-    [META_TITLE]: record.title,
-    [META_PINNED]: record.pinned,
-    [META_SYNC_CURSOR]: record.syncCursor as JsonValue,
-    [META_UPDATED_AT]: record.updatedAt,
-  };
-}
-
-function metadataString(agent: AgentSnapshot | null | undefined, key: string): string | null {
-  const value = agent?.metadata?.[key];
-  return typeof value === "string" ? value : null;
-}
-
-function metadataBoolean(agent: AgentSnapshot | null | undefined, key: string): boolean | null {
-  const value = agent?.metadata?.[key];
-  return typeof value === "boolean" ? value : null;
-}
-
-function metadataNumber(agent: AgentSnapshot | null | undefined, key: string): number | null {
-  const value = agent?.metadata?.[key];
-  return typeof value === "number" ? value : null;
-}
-
-function metadataCursor(
-  agent: AgentSnapshot | null | undefined,
-): ThreadRecord["syncCursor"] {
-  const value = agent?.metadata?.[META_SYNC_CURSOR];
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const unitsSeen = (value as { unitsSeen?: unknown }).unitsSeen;
-  const messagesSeen = (value as { messagesSeen?: unknown }).messagesSeen;
-  if (typeof unitsSeen !== "number" || typeof messagesSeen !== "number") return null;
-  return { unitsSeen, messagesSeen };
-}
-
-function mergeThreadMetadata(thread: ThreadRecord, agent: AgentSnapshot): ThreadRecord {
-  const metadataUpdatedAt = metadataNumber(agent, META_UPDATED_AT);
-  const metadataIsNewer = metadataUpdatedAt === null || metadataUpdatedAt >= thread.updatedAt;
-  const title = metadataIsNewer ? metadataString(agent, META_TITLE) : null;
-  const pinned = metadataIsNewer ? metadataBoolean(agent, META_PINNED) : null;
-  const mainAgentId = metadataString(agent, META_MAIN_AGENT_ID);
-  const syncCursor = metadataIsNewer
-    ? metadataCursor(agent) ?? thread.syncCursor
-    : thread.syncCursor;
-  const next: ThreadRecord = {
-    ...thread,
-    title: title ?? thread.title,
-    pinned: pinned ?? thread.pinned,
-    mainAgentId: mainAgentId ?? thread.mainAgentId,
-    syncCursor,
-  };
-  const changed =
-    next.title !== thread.title ||
-    next.pinned !== thread.pinned ||
-    next.mainAgentId !== thread.mainAgentId ||
-    next.syncCursor !== thread.syncCursor;
-  return changed ? next : thread;
-}
-
-async function writeThreadMetadata(paseo: PaseoApi, thread: ThreadRecord): Promise<void> {
-  try {
-    await paseo.agents.ref(thread.agentId).setMetadata(threadMetadata(thread));
-  } catch {
-    // metadata 是恢复用冗余；写失败不影响主流程
-  }
-}
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** 同一 clientRequestId 派生同一 messageId，重试时由 daemon 去重。 */
+function messageIdForRequest(clientRequestId?: string): string {
+  if (!clientRequestId) return randomUUID();
+  const hex = createHash("sha256").update(clientRequestId).digest("hex").slice(0, 32).split("");
+  hex[12] = "4";
+  hex[16] = ((Number.parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
+  return `${hex.slice(0, 8).join("")}-${hex.slice(8, 12).join("")}-${hex
+    .slice(12, 16)
+    .join("")}-${hex.slice(16, 20).join("")}-${hex.slice(20, 32).join("")}`;
 }
 
 function truncateOneLine(text: string, max = TITLE_MAX): string {
@@ -275,7 +210,9 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
       if (thread.state !== "open") {
         throw new Error("该侧聊已停止：可「重建并继续」，或用 /btw-new 新开线程");
       }
-      return continueThread(paseo, settings, thread, input, contextMode);
+      const result = await continueThread(paseo, settings, thread, input, contextMode);
+      if (input.clientRequestId) registry.rememberRequestId(input.clientRequestId, result.threadId);
+      return result;
     }
   }
 
@@ -293,6 +230,11 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
     attachments: input.attachments,
     contextMode,
     seedFromAgentId: input.continuationOf ?? null,
+    messageId: messageIdForRequest(input.clientRequestId),
+    mainTitle: main.title ?? null,
+    mainCwd: main.cwd ?? null,
+    mainProvider: main.provider,
+    mainModel: main.model ?? null,
   });
   if (input.clientRequestId) registry.rememberRequestId(input.clientRequestId, record.id);
   return {
@@ -311,7 +253,7 @@ async function continueThread(
   input: AskInput,
   contextMode: ContextModeInfo,
 ): Promise<AskResult> {
-  const handle: AgentHandle = paseo.agents.ref(thread.agentId);
+  const handle = paseo.agents.ref(thread.agentId);
   const snapshot = await handle.refresh();
   const agent = snapshot?.agent;
   if (!agent || agent.archivedAt) {
@@ -327,42 +269,7 @@ async function continueThread(
   const busy = agent.status === "running";
   // 运行中按设置排队，或打断当前回答后发送。
   const behavior = resolveSendBehavior(busy, settings.busySendBehavior);
-
-  const attachments: OutgoingAttachment[] = [];
-  if (contextMode.passive) {
-    try {
-      const tail = await fetchTranscriptTail(paseo, thread.mainAgentId);
-      if (tail.unreliable) {
-        attachments.push(
-          textAttachment(
-            "主会话上下文快照.md",
-            buildSnapshotText(tail, {
-              messages: PASSIVE_SNAPSHOT_MESSAGES,
-              includeDigest: settings.includeActionDigest,
-              budget: PASSIVE_SNAPSHOT_BUDGET,
-              passive: true,
-            }),
-          ),
-        );
-        const nextThread = {
-          ...thread,
-          syncCursor: { unitsSeen: tail.units.length, messagesSeen: tail.messagesSeen },
-        };
-        registry.upsertThread(nextThread);
-        void writeThreadMetadata(paseo, nextThread);
-      } else {
-        const increment = buildIncrementText(tail, thread.syncCursor, settings.includeActionDigest);
-        if (increment) {
-          attachments.push(textAttachment("主会话增量更新.md", increment.text));
-          const nextThread = { ...thread, syncCursor: increment.cursor };
-          registry.upsertThread(nextThread);
-          void writeThreadMetadata(paseo, nextThread);
-        }
-      }
-    } catch (error) {
-      console.error("[bytheway] passive sync failed", message(error));
-    }
-  }
+  if (!busy) await assertConcurrency(paseo, settings);
 
   if (input.model) {
     const desired = splitModel(input.model);
@@ -371,9 +278,72 @@ async function continueThread(
     }
   }
 
+  const attachments: OutgoingAttachment[] = [];
+  let nextBriefVersion = thread.contextBriefVersion ?? 0;
+  if (nextBriefVersion < 1) {
+    const mainRef = await paseo.agents.ref(thread.mainAgentId).refresh().catch(() => null);
+    const main = mainRef?.agent;
+    attachments.push(
+      textAttachment(
+        "main-session-brief.md",
+        buildSessionBrief({
+          mainAgentId: thread.mainAgentId,
+          title: main?.title ?? null,
+          cwd: main?.cwd ?? null,
+          provider: main?.provider ?? null,
+          model: main?.model ?? null,
+        }),
+      ),
+    );
+    nextBriefVersion = 1;
+  }
+  let nextSyncCursor: ThreadRecord["syncCursor"] = thread.syncCursor;
+  let syncCursorChanged = false;
+  if (contextMode.passive) {
+    const appendSnapshot = async (): Promise<void> => {
+      const tail = await fetchTranscriptTail(paseo, thread.mainAgentId);
+      attachments.push(
+        textAttachment(
+          "main-session-context.md",
+          buildSnapshotText(tail, {
+            messages: PASSIVE_SNAPSHOT_MESSAGES,
+            includeDigest: settings.includeActionDigest,
+            budget: PASSIVE_SNAPSHOT_BUDGET,
+            passive: true,
+          }),
+        ),
+      );
+      nextSyncCursor = tail.endCursor;
+      syncCursorChanged = true;
+    };
+    try {
+      if (!thread.syncCursor) {
+        await appendSnapshot();
+      } else {
+        const delta = await fetchTranscriptAfter(
+          paseo,
+          thread.mainAgentId,
+          thread.syncCursor,
+        );
+        if (delta.staleCursor || delta.gap || delta.reset || delta.hasNewer) {
+          await appendSnapshot();
+        } else {
+          const increment = buildIncrementText(delta.units, settings.includeActionDigest);
+          if (increment) attachments.push(textAttachment("main-session-update.md", increment));
+          if (delta.endCursor) {
+            nextSyncCursor = delta.endCursor;
+            syncCursorChanged = true;
+          }
+        }
+      }
+    } catch (error) {
+      console.error("[bytheway] passive sync failed", message(error));
+    }
+  }
+
   const userAttachments = input.attachments ?? [];
   const images = splitImages(userAttachments);
-  const messageId = randomUUID();
+  const messageId = messageIdForRequest(input.clientRequestId);
   if (userAttachments.length > 0) {
     attachments.push(...(await saveMessageAttachments(thread.id, messageId, userAttachments)));
   }
@@ -405,6 +375,8 @@ async function continueThread(
     modeId: nextModeId,
     thinkingOptionId: nextThinkingOptionId,
     featureValues: nextFeatureValues,
+    syncCursor: syncCursorChanged ? nextSyncCursor : thread.syncCursor,
+    contextBriefVersion: nextBriefVersion,
     updatedAt: Date.now(),
   };
   registry.upsertThread(nextThread);
@@ -441,6 +413,11 @@ interface CreateThreadInput {
   attachments?: UserAttachment[];
   contextMode: ContextModeInfo;
   seedFromAgentId: string | null;
+  messageId: string;
+  mainTitle: string | null;
+  mainCwd: string | null;
+  mainProvider: string | null;
+  mainModel: string | null;
 }
 
 function composeSystemPrompt(
@@ -466,34 +443,51 @@ async function createThread(
   const contextBlocks: string[] = [];
   const attachments: OutgoingAttachment[] = [];
   let syncCursor: ThreadRecord["syncCursor"] = null;
+  let tail: Awaited<ReturnType<typeof fetchTranscriptTail>> | null = null;
+  const needHistory = input.contextMode.passive || settings.snapshotDepth > 0;
   try {
-    if (input.contextMode.passive) {
-      const tail = await fetchTranscriptTail(paseo, input.mainAgentId);
-      contextBlocks.push(
+    tail = await fetchTranscriptTail(paseo, input.mainAgentId, needHistory ? 100 : 8);
+  } catch (error) {
+    console.error("[bytheway] snapshot build failed", message(error));
+  }
+  contextBlocks.push(
+    buildSessionBrief({
+      mainAgentId: input.mainAgentId,
+      title: input.mainTitle,
+      cwd: input.mainCwd,
+      provider: input.mainProvider,
+      model: input.mainModel,
+      tail,
+    }),
+  );
+  if (tail && input.contextMode.passive) {
+    attachments.push(
+      textAttachment(
+        "main-session-context.md",
         buildSnapshotText(tail, {
           messages: PASSIVE_SNAPSHOT_MESSAGES,
           includeDigest: settings.includeActionDigest,
           budget: PASSIVE_SNAPSHOT_BUDGET,
           passive: true,
         }),
-      );
-      syncCursor = { unitsSeen: tail.units.length, messagesSeen: tail.messagesSeen };
-    } else if (settings.snapshotDepth > 0) {
-      const tail = await fetchTranscriptTail(paseo, input.mainAgentId);
-      contextBlocks.push(
+      ),
+    );
+    syncCursor = tail.endCursor;
+  } else if (tail && settings.snapshotDepth > 0) {
+    attachments.push(
+      textAttachment(
+        "main-session-context.md",
         buildSnapshotText(tail, {
           messages: settings.snapshotDepth,
           includeDigest: settings.includeActionDigest,
         }),
-      );
-    }
-  } catch (error) {
-    console.error("[bytheway] snapshot build failed", message(error));
+      ),
+    );
   }
 
   const userAttachments = input.attachments ?? [];
   const images = splitImages(userAttachments);
-  const messageId = randomUUID();
+  const messageId = input.messageId;
   if (userAttachments.length > 0) {
     attachments.push(...(await saveMessageAttachments(threadId, messageId, userAttachments)));
   }
@@ -534,32 +528,28 @@ async function createThread(
 
   const now = Date.now();
   const title = `[侧聊] ${truncateOneLine(question)}`;
-  const handle = await paseo.workspaces.ref(input.workspaceId).agents.create({
-    config: {
-      provider: input.model ? `${input.provider}/${input.model}` : input.provider,
-      ...(input.modeId ? { modeId: input.modeId } : {}),
-      ...(input.thinkingOptionId ? { thinkingOptionId: input.thinkingOptionId } : {}),
-      ...(Object.keys(input.featureValues).length > 0 ? { options: input.featureValues } : {}),
-      systemPrompt,
-    },
-    title,
+  const spawned = await spawnSideAgent(paseo, {
+    workspaceId: input.workspaceId,
+    threadId,
+    mainAgentId: input.mainAgentId,
+    provider: input.provider,
+    model: input.model,
+    modeId: input.modeId,
+    thinkingOptionId: input.thinkingOptionId,
+    featureValues: input.featureValues,
+    systemPrompt,
     prompt,
-    clientMessageId: messageId,
-    ...(images.length > 0 ? { images } : {}),
-    ...(attachments.length > 0 ? { attachments } : {}),
-    labels: { sidekick: "1", "sidekick.thread": threadId, "sidekick.main": input.mainAgentId },
-    metadata: {
-      [META_THREAD_ID]: threadId,
-      [META_MAIN_AGENT_ID]: input.mainAgentId,
-      [META_TITLE]: title,
-      [META_PINNED]: false,
-      [META_SYNC_CURSOR]: syncCursor as JsonValue,
-      [META_UPDATED_AT]: now,
-    },
-    ...(settings.attachToMain ? { parent: input.mainAgentId } : {}),
+    messageId,
+    images,
+    attachments,
+    title,
+    pinned: false,
+    syncCursor,
+    updatedAt: now,
+    attachToMain: settings.attachToMain,
   });
 
-  const createdSnapshot = await paseo.agents.ref(handle.id).refresh().catch(() => null);
+  const createdSnapshot = spawned.snapshot;
   const actualModeId = createdSnapshot?.agent.currentModeId ?? input.modeId;
   const actualFeatures = createdSnapshot
     ? agentFeatureValues(createdSnapshot.agent)
@@ -570,7 +560,7 @@ async function createThread(
     id: threadId,
     mainAgentId: input.mainAgentId,
     workspaceId: input.workspaceId,
-    agentId: handle.id,
+    agentId: spawned.agentId,
     title,
     mode: effectiveThreadMode,
     provider: input.provider,
@@ -584,9 +574,12 @@ async function createThread(
     createdAt: now,
     updatedAt: now,
     syncCursor,
+    contextBriefVersion: 1,
   };
   registry.upsertThread(record);
-  console.log(`[bytheway] thread ${threadId} created (agent ${handle.id}, mode=${input.mode})`);
+  console.log(
+    `[bytheway] thread ${threadId} created (agent ${spawned.agentId}, mode=${input.mode})`,
+  );
   maybeGenerateTitle(paseo, settings, record);
   return record;
 }
@@ -671,18 +664,7 @@ export async function removeThread(paseo: PaseoApi, threadId: string): Promise<v
   } catch {
     // best effort
   }
-  try {
-    await paseo.agents.ref(thread.agentId).setMetadata({
-      [META_THREAD_ID]: null,
-      [META_MAIN_AGENT_ID]: null,
-      [META_TITLE]: null,
-      [META_PINNED]: null,
-      [META_SYNC_CURSOR]: null,
-      [META_UPDATED_AT]: null,
-    });
-  } catch {
-    // best effort
-  }
+  await clearThreadMetadata(paseo, thread.agentId);
   registry.removeThread(threadId);
   await removeThreadUploads(threadId).catch(() => {});
 }
@@ -715,8 +697,20 @@ export async function rebuildThread(
   modeOverride?: string | null,
   featureValuesOverride?: Record<string, unknown>,
   userAttachments?: UserAttachment[],
+  clientRequestId?: string,
 ): Promise<{ threadId: string; agentId: string; effectiveConfig: EffectiveAgentConfig }> {
   await registry.ensureLoaded();
+  if (clientRequestId) {
+    const knownId = registry.lookupRequestId(clientRequestId);
+    const known = knownId ? registry.getThread(knownId) : undefined;
+    if (known) {
+      return {
+        threadId: known.id,
+        agentId: known.agentId,
+        effectiveConfig: effectiveConfigFromThread(known),
+      };
+    }
+  }
   const thread = registry.getThread(threadId);
   if (!thread) throw new Error("线程不存在");
 
@@ -764,6 +758,11 @@ export async function rebuildThread(
   }
 
   const oldAgentId = thread.agentId;
+  const oldSnapshot = await paseo.agents.ref(oldAgentId).refresh().catch(() => null);
+  if (oldSnapshot?.agent.status === "running") {
+    throw new Error("该侧聊仍在运行，请先停止再重建");
+  }
+  await assertConcurrency(paseo, settings);
   const promptMode = await promptModeForProviderMode(paseo, provider, nextModeId);
   const nextThreadMode = promptMode === "provider" ? thread.mode : promptMode;
   const effectiveQuestion =
@@ -772,37 +771,68 @@ export async function rebuildThread(
   const contextBlocks: string[] = [];
   const attachments: OutgoingAttachment[] = [];
   let nextSyncCursor: ThreadRecord["syncCursor"] = null;
+  let briefTail: Awaited<ReturnType<typeof fetchTranscriptTail>> | null = null;
+  try {
+    briefTail = await fetchTranscriptTail(
+      paseo,
+      thread.mainAgentId,
+      contextMode.passive || settings.snapshotDepth > 0 ? 100 : 8,
+    );
+  } catch (error) {
+    console.error("[bytheway] rebuild brief failed", message(error));
+  }
+  contextBlocks.push(
+    buildSessionBrief({
+      mainAgentId: thread.mainAgentId,
+      title: main?.title ?? null,
+      cwd: main?.cwd ?? null,
+      provider: main?.provider ?? null,
+      model: main?.model ?? null,
+      tail: briefTail,
+    }),
+  );
   if (contextMode.toolsAvailable) {
+    if (briefTail && settings.snapshotDepth > 0) {
+      attachments.push(
+        textAttachment(
+          "main-session-context.md",
+          buildSnapshotText(briefTail, {
+            messages: settings.snapshotDepth,
+            includeDigest: settings.includeActionDigest,
+          }),
+        ),
+      );
+    }
     contextBlocks.push(
       `${PROMPT_MARKERS.rebuildPrefix}。请先调用 MCP 工具 get_agent_activity 读取 agent ${oldAgentId} 的最近活动，了解该线程此前的问答与结论，继承其上下文与语气。${PROMPT_MARKERS.rebuildQuestion}`,
     );
   } else {
+    if (briefTail) {
+      attachments.push(
+        textAttachment(
+          "main-session-context.md",
+          buildSnapshotText(briefTail, {
+            messages: PASSIVE_SNAPSHOT_MESSAGES,
+            includeDigest: settings.includeActionDigest,
+            budget: PASSIVE_SNAPSHOT_BUDGET,
+            passive: true,
+          }),
+        ),
+      );
+      nextSyncCursor = briefTail.endCursor;
+    }
     try {
-      const mainTail = await fetchTranscriptTail(paseo, thread.mainAgentId);
-      contextBlocks.push(
-        buildSnapshotText(mainTail, {
+      const tail = await fetchTranscriptTail(paseo, oldAgentId, 80);
+      attachments.push(
+        textAttachment(
+          "previous-thread-summary.md",
+          `${PROMPT_MARKERS.rebuiltThreadSummary}（可能不完整）：\n\n${buildSnapshotText(tail, {
           messages: PASSIVE_SNAPSHOT_MESSAGES,
           includeDigest: settings.includeActionDigest,
           budget: PASSIVE_SNAPSHOT_BUDGET,
           passive: true,
-        }),
-      );
-      nextSyncCursor = {
-        unitsSeen: mainTail.units.length,
-        messagesSeen: mainTail.messagesSeen,
-      };
-    } catch (error) {
-      console.error("[bytheway] rebuild main snapshot failed", message(error));
-    }
-    try {
-      const tail = await fetchTranscriptTail(paseo, oldAgentId, 80);
-      contextBlocks.push(
-        `${PROMPT_MARKERS.rebuiltThreadSummary}（可能不完整）：\n\n${buildSnapshotText(tail, {
-          messages: 12,
-          includeDigest: settings.includeActionDigest,
-          budget: PASSIVE_SNAPSHOT_BUDGET,
-          passive: true,
-        })}`,
+          })}`,
+        ),
       );
     } catch (error) {
       console.error("[bytheway] rebuild digest failed", message(error));
@@ -822,45 +852,41 @@ export async function rebuildThread(
     (contextMode.toolsAvailable ? PROMPT_MARKERS.emptyRebuildSummary : PROMPT_MARKERS.emptyRebuildWait);
 
   const images = splitImages(userAttachments ?? []);
-  const messageId = randomUUID();
+  const messageId = messageIdForRequest(clientRequestId);
   if ((userAttachments ?? []).length > 0) {
     attachments.push(...(await saveMessageAttachments(thread.id, messageId, userAttachments ?? [])));
   }
 
   const now = Date.now();
-  const handle = await paseo.workspaces.ref(thread.workspaceId).agents.create({
-    config: {
-      provider: model ? `${provider}/${model}` : provider,
-      ...(nextModeId ? { modeId: nextModeId } : {}),
-      ...(nextThinkingOptionId ? { thinkingOptionId: nextThinkingOptionId } : {}),
-      ...(Object.keys(nextFeatureValues).length > 0 ? { options: nextFeatureValues } : {}),
-      systemPrompt,
-    },
-    title: thread.title,
+  const spawned = await spawnSideAgent(paseo, {
+    workspaceId: thread.workspaceId,
+    threadId: thread.id,
+    mainAgentId: thread.mainAgentId,
+    provider,
+    model,
+    modeId: nextModeId,
+    thinkingOptionId: nextThinkingOptionId,
+    featureValues: nextFeatureValues,
+    systemPrompt,
     prompt: seed,
-    clientMessageId: messageId,
-    ...(images.length > 0 ? { images } : {}),
-    ...(attachments.length > 0 ? { attachments } : {}),
-    labels: { sidekick: "1", "sidekick.thread": thread.id, "sidekick.main": thread.mainAgentId },
-    metadata: {
-      [META_THREAD_ID]: thread.id,
-      [META_MAIN_AGENT_ID]: thread.mainAgentId,
-      [META_TITLE]: thread.title,
-      [META_PINNED]: thread.pinned,
-      [META_SYNC_CURSOR]: nextSyncCursor as JsonValue,
-      [META_UPDATED_AT]: now,
-    },
-    ...(settings.attachToMain ? { parent: thread.mainAgentId } : {}),
+    messageId,
+    images,
+    attachments,
+    title: thread.title,
+    pinned: thread.pinned,
+    syncCursor: nextSyncCursor,
+    updatedAt: now,
+    attachToMain: settings.attachToMain,
   });
 
-  const createdSnapshot = await paseo.agents.ref(handle.id).refresh().catch(() => null);
+  const createdSnapshot = spawned.snapshot;
   const actualModeId = createdSnapshot?.agent.currentModeId ?? nextModeId;
   const actualFeatures = createdSnapshot
     ? agentFeatureValues(createdSnapshot.agent)
     : {};
   const record: ThreadRecord = {
     ...thread,
-    agentId: handle.id,
+    agentId: spawned.agentId,
     mode: nextThreadMode,
     provider,
     model,
@@ -871,12 +897,18 @@ export async function rebuildThread(
     stateReason: null,
     updatedAt: now,
     syncCursor: nextSyncCursor,
+    contextBriefVersion: 1,
   };
   registry.upsertThread(record);
-  console.log(`[bytheway] thread ${thread.id} rebuilt (agent ${handle.id})`);
+  if (clientRequestId) registry.rememberRequestId(clientRequestId, record.id);
+  await paseo.agents.ref(oldAgentId).archive().catch((error) => {
+    console.error("[bytheway] archive replaced agent failed", message(error));
+  });
+  await clearThreadMetadata(paseo, oldAgentId);
+  console.log(`[bytheway] thread ${thread.id} rebuilt (agent ${spawned.agentId})`);
   return {
     threadId: thread.id,
-    agentId: handle.id,
+    agentId: spawned.agentId,
     effectiveConfig: effectiveConfigFromThread(record),
   };
 }
@@ -909,163 +941,4 @@ export async function cancelThread(
     return { requested: false, note: `辅助取消发起失败：${message(error)}` };
   }
   return { requested: true, note: "已发起取消请求（实验性）；5 秒未生效请在标签页中停止" };
-}
-
-/** 清扫：有 sidekick 标签但注册表无记录的孤儿 agent（非 running）。 */
-export async function reapOrphans(paseo: PaseoApi): Promise<void> {
-  try {
-    await registry.ensureLoaded();
-    await recoverThreadsFromAgents(paseo);
-    const known = registry.knownThreadIds();
-    const listing = await paseo.agents.list({
-      filter: { labels: { sidekick: "1" }, includeArchived: false },
-    });
-    for (const entry of listing.entries) {
-      const threadId = entry.agent.labels?.["sidekick.thread"];
-      if (threadId && known.has(threadId)) continue;
-      if (entry.agent.status === "running") continue;
-      try {
-        await paseo.agents.ref(entry.agent.id).archive();
-        console.log(`[bytheway] reaped orphan agent ${entry.agent.id}`);
-      } catch {
-        // best effort
-      }
-    }
-
-    // 遗留的辅助 agent（取消辅助 / 命名辅助）：非运行中且超过 10 分钟未更新则回收
-    const helpers = await paseo.agents.list({
-      filter: { labels: { sidekick: "helper" }, includeArchived: false },
-      includeBackground: true,
-    });
-    const cutoff = Date.now() - 10 * 60_000;
-    for (const entry of helpers.entries) {
-      if (entry.agent.status === "running") continue;
-      const updatedAt = Date.parse(String((entry.agent as { updatedAt?: string }).updatedAt ?? ""));
-      if (Number.isFinite(updatedAt) && updatedAt < cutoff) {
-        try {
-          await paseo.agents.ref(entry.agent.id).archive();
-          console.log(`[bytheway] reaped stale helper agent ${entry.agent.id}`);
-        } catch {
-          // best effort
-        }
-      }
-    }
-
-    await sweepStaleUploads();
-  } catch (error) {
-    console.error("[bytheway] reaper failed", message(error));
-  }
-}
-
-/** 从带 sidekick 标签和 metadata 的 agent 恢复丢失的线程注册表记录。 */
-export async function recoverThreadsFromAgents(paseo: PaseoApi): Promise<void> {
-  try {
-    await registry.ensureLoaded();
-    const listing = await paseo.agents.list({
-      filter: { labels: { sidekick: "1" }, includeArchived: true },
-      includeBackground: true,
-    });
-    const known = registry.knownThreadIds();
-    for (const entry of listing.entries) {
-      const agent = entry.agent;
-      if (agent.archivedAt) continue;
-      const metaThreadId = metadataString(agent, META_THREAD_ID);
-      if (!metaThreadId) continue;
-      const threadId = agent.labels?.["sidekick.thread"] ?? metaThreadId;
-      if (known.has(threadId)) continue;
-      const mainAgentId = metadataString(agent, META_MAIN_AGENT_ID);
-      if (!mainAgentId || !agent.workspaceId) continue;
-      const title =
-        metadataString(agent, META_TITLE) ?? agent.title ?? `[侧聊] ${agent.id}`;
-      const state = agent.archivedAt ? "stopped" : "open";
-      const record: ThreadRecord = {
-        id: threadId,
-        mainAgentId,
-        workspaceId: agent.workspaceId,
-        agentId: agent.id,
-        title,
-        mode: /plan|read.?only/i.test(`${agent.currentModeId ?? ""} ${title}`)
-          ? "ask"
-          : "work",
-        provider: agent.provider,
-        model: agent.model ?? "",
-        modeId: agent.currentModeId ?? null,
-        thinkingOptionId: agent.thinkingOptionId ?? null,
-        featureValues: agentFeatureValues(agent),
-        state,
-        stateReason: state === "stopped" ? "已归档" : null,
-        pinned: metadataBoolean(agent, META_PINNED) ?? false,
-        createdAt: Date.parse(String(agent.createdAt ?? "")) || Date.now(),
-        updatedAt: Date.parse(String(agent.updatedAt ?? "")) || Date.now(),
-        syncCursor: metadataCursor(agent),
-      };
-      registry.upsertThread(record);
-      console.log(`[bytheway] recovered thread ${threadId} from agent ${agent.id}`);
-    }
-  } catch (error) {
-    console.error("[bytheway] thread recovery failed", message(error));
-  }
-}
-
-/** 列表前批量刷状态：一次 agents.list 映射所有线程，避免 N+1 refresh。 */
-export async function refreshThreadStates(
-  paseo: PaseoApi,
-  mainAgentId: string,
-): Promise<Record<string, ThreadRuntimeStatus>> {
-  const statuses: Record<string, ThreadRuntimeStatus> = {};
-  const threads = registry.listThreads(mainAgentId).slice(0, 12);
-  if (threads.length === 0) return statuses;
-
-  let agentsById = new Map<string, AgentSnapshot>();
-  try {
-    const listing = await paseo.agents.list({
-      filter: { labels: { sidekick: "1" }, includeArchived: true },
-      includeBackground: true,
-    });
-    agentsById = new Map(listing.entries.map((entry) => [entry.agent.id, entry.agent]));
-  } catch {
-    for (const thread of threads) {
-      statuses[thread.id] = thread.state === "open" ? "idle" : "closed";
-    }
-    return statuses;
-  }
-
-  for (const thread of threads) {
-    if (thread.state !== "open") {
-      statuses[thread.id] = "closed";
-      continue;
-    }
-    const agent = agentsById.get(thread.agentId);
-    if (!agent) {
-      registry.upsertThread({ ...thread, state: "stopped", stateReason: "会话不存在" });
-      statuses[thread.id] = "closed";
-      continue;
-    }
-    if (agent.archivedAt) {
-      registry.upsertThread({ ...thread, state: "stopped", stateReason: "已归档" });
-      statuses[thread.id] = "closed";
-      continue;
-    }
-
-    const merged = mergeThreadMetadata(thread, agent);
-    const actualModeId = agent.currentModeId ?? merged.modeId;
-    const actualThinkingOptionId = agent.thinkingOptionId ?? null;
-    const actualFeatures = agentFeatureValues(agent);
-    const modeDrifted = actualModeId !== merged.modeId;
-    const thinkingDrifted = actualThinkingOptionId !== merged.thinkingOptionId;
-    const featuresDrifted =
-      Object.keys(actualFeatures).length > 0 &&
-      !sameFeatureValues(actualFeatures, merged.featureValues);
-    if (merged !== thread || modeDrifted || thinkingDrifted || featuresDrifted) {
-      registry.upsertThread({
-        ...merged,
-        modeId: actualModeId,
-        thinkingOptionId: actualThinkingOptionId,
-        featureValues: featuresDrifted ? actualFeatures : merged.featureValues,
-        updatedAt: Date.now(),
-      });
-    }
-    statuses[thread.id] = agent.status;
-  }
-  return statuses;
 }

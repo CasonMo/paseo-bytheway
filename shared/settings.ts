@@ -1,7 +1,6 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
-/** 内置快捷预设：每行「标题::提示词」。 */
 export const sidekickSettings = defineSettings({
   id: "bytheway-settings",
   scope: "host",

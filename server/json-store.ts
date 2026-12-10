@@ -13,12 +13,9 @@ export function createJsonStore<T>(
   flushSave(): Promise<void>;
 } {
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  let writeChain: Promise<void> = Promise.resolve();
 
-  const flushSave = async (): Promise<void> => {
-    if (saveTimer) {
-      clearTimeout(saveTimer);
-      saveTimer = null;
-    }
+  const writeSnapshot = async (): Promise<void> => {
     try {
       await mkdir(dirname(file), { recursive: true });
       const tmp = `${file}.tmp`;
@@ -27,6 +24,15 @@ export function createJsonStore<T>(
     } catch (error) {
       console.error(`[bytheway] failed to persist ${label}`, error);
     }
+  };
+
+  const flushSave = (): Promise<void> => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    writeChain = writeChain.then(writeSnapshot, writeSnapshot);
+    return writeChain;
   };
 
   const scheduleSave = (): void => {

@@ -16,6 +16,7 @@ import { TooltipIconButton } from "../tooltip-icon-button";
 import type { PanelStyles } from "./styles";
 import type { ProviderCatalogEntry, ThinkingOption } from "./types";
 import { statusMeta, stripThreadPrefix } from "./utils";
+import { FeatureControl } from "./feature-control";
 
 export function ThreadsSheet({
   open,
@@ -29,6 +30,7 @@ export function ThreadsSheet({
   onSelect,
   onArchive,
   onRename,
+  onTogglePin,
 }: {
   open: boolean;
   onClose: () => void;
@@ -41,6 +43,7 @@ export function ThreadsSheet({
   onSelect: (threadId: string) => void;
   onArchive: (threadId: string) => void;
   onRename: (thread: ThreadView) => void;
+  onTogglePin: (thread: ThreadView) => void;
 }) {
   const t = useT();
   const toast = useToast();
@@ -169,6 +172,18 @@ export function ThreadsSheet({
                   >
                     <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
                       {t.rename}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.chip}
+                    onPress={() => {
+                      setMenuId(null);
+                      onTogglePin(thread);
+                    }}
+                  >
+                    <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
+                      {thread.pinned ? t.unpin : t.pin}
                     </Text>
                   </Pressable>
                   {thread.state === "open" ? (
@@ -431,53 +446,18 @@ export function RunSettingsSheet({
           </Pressable>
         ) : null}
         {controlsReady
-          ? featureCatalog.map((feature) => {
-              const value = featureValues[feature.id] ?? feature.value;
-              if (feature.type === "toggle") {
-                const active = Boolean(value);
-                return (
-                  <Pressable
-                    key={feature.id}
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: active }}
-                    style={styles.modalRow}
-                    onPress={() => onToggleFeature(feature.id, active)}
-                  >
-                    <Text style={{ color: theme.colors.foreground, fontSize: 12.5, flex: 1 }}>
-                      {feature.label}
-                    </Text>
-                    <Text
-                      style={{
-                        color: active ? theme.colors.accent : theme.colors.foregroundMuted,
-                        fontSize: 12,
-                        fontWeight: "600",
-                      }}
-                    >
-                      {active ? t.featureOn : t.featureOff}
-                    </Text>
-                  </Pressable>
-                );
-              }
-              const option = feature.options.find((candidate) => candidate.id === value);
-              return (
-                <Pressable
-                  key={feature.id}
-                  accessibilityRole="button"
-                  style={styles.modalRow}
-                  onPress={() => onOpenFeature(feature.id)}
-                >
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
-                      {feature.label}
-                    </Text>
-                    <Text style={styles.muted}>
-                      {option?.label ?? String(value ?? t.providerDefault)}
-                    </Text>
-                  </View>
-                  <Icon name="ChevronRight" size={14} color={theme.colors.foregroundMuted} />
-                </Pressable>
-              );
-            })
+          ? featureCatalog.map((feature) => (
+              <FeatureControl
+                key={feature.id}
+                feature={feature}
+                value={featureValues[feature.id] ?? feature.value}
+                variant="row"
+                theme={theme}
+                styles={styles}
+                onToggle={onToggleFeature}
+                onOpen={onOpenFeature}
+              />
+            ))
           : null}
       </ScrollView>
     </OverlaySheet>

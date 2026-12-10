@@ -1,5 +1,6 @@
 /** 侧聊 systemPrompt / 附件文本的固定标记。 */
 export const PROMPT_MARKERS = {
+  mainBrief: "以下为主会话概览",
   mainSnapshot: "以下为主会话的最近上下文快照",
   mainIncrement: "以下为主会话的新进展",
   previousThreadSummary: "以下为前一条侧聊线程的历史摘要",

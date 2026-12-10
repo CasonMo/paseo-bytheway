@@ -26,7 +26,8 @@ export interface SubagentActions {
   archiveFinished: () => Promise<{ archived: number; dismissed: number }>;
 }
 
-const PASEO_REFRESH_INTERVAL_MS = 2_500;
+const FALLBACK_REFRESH_INTERVAL_MS = 30_000;
+const REFRESH_DEBOUNCE_MS = 500;
 
 export function useSidekickSubagents(
   parentAgentId: string | null,
@@ -35,6 +36,7 @@ export function useSidekickSubagents(
   const generationRef = useRef(0);
   const requestSeqRef = useRef(0);
   const seedEpochRef = useRef(Date.now());
+  const childIdsRef = useRef(new Set<string>());
   const hiddenByParentRef = useRef(new Map<string, Set<string>>());
   const [paseoAgents, setPaseoAgents] = useState<PaseoSubagentAgentLike[]>([]);
   const [providerDescriptors, setProviderDescriptors] = useState<
@@ -75,6 +77,7 @@ export function useSidekickSubagents(
             updatedAt: agent.updatedAt,
           });
         }
+        childIdsRef.current = new Set(next.map((agent) => agent.id));
         setPaseoAgents(next);
       } catch {
         // Keep the last good list when the daemon is briefly unavailable.
@@ -96,9 +99,29 @@ export function useSidekickSubagents(
       return;
     }
     setPaseoAgents([]);
+    childIdsRef.current = new Set();
     void refresh();
-    const timer = setInterval(() => void refresh(), PASEO_REFRESH_INTERVAL_MS);
-    return () => clearInterval(timer);
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        void refresh();
+      }, REFRESH_DEBOUNCE_MS);
+    };
+    const unsubscribe = paseo.agents.subscribe((update) => {
+      if (update.kind === "remove") {
+        if (childIdsRef.current.has(update.agentId)) scheduleRefresh();
+        return;
+      }
+      if (update.agent.labels?.[PARENT_AGENT_ID_LABEL] === parentAgentId) scheduleRefresh();
+    });
+    const timer = setInterval(() => void refresh(), FALLBACK_REFRESH_INTERVAL_MS);
+    return () => {
+      clearInterval(timer);
+      if (refreshTimer) clearTimeout(refreshTimer);
+      unsubscribe();
+    };
   }, [parentAgentId, refresh]);
 
   useEffect(() => {

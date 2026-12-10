@@ -1,6 +1,6 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { PROMPT_MARKERS } from "./prompt-markers";
-import type { ThreadMode } from "../shared/types";
+import type { ThreadMode, TimelineSyncCursor } from "../shared/types";
 import { snapshotFeatureValues } from "../shared/controls";
 
 export type PaseoApi = PluginHandlerContext["paseo"];
@@ -24,9 +24,16 @@ export interface TranscriptUnit {
 
 export interface TranscriptTail {
   units: TranscriptUnit[];
-  messagesSeen: number;
-  /** 尾部页已触及 limit，无法保证游标可靠。 */
-  unreliable: boolean;
+  endCursor: TimelineSyncCursor | null;
+}
+
+export interface TranscriptDelta {
+  units: TranscriptUnit[];
+  endCursor: TimelineSyncCursor | null;
+  hasNewer: boolean;
+  staleCursor: boolean;
+  gap: boolean;
+  reset: boolean;
 }
 
 const MAX_CHARS_PER_MESSAGE = 1500;
@@ -113,21 +120,47 @@ export async function fetchTranscriptTail(
   limit = 100,
 ): Promise<TranscriptTail> {
   const page = await paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit });
+  return {
+    units: transcriptUnits(page.entries),
+    endCursor: page.endCursor ?? null,
+  };
+}
+
+/** 读取主会话在指定游标之后的新增内容。 */
+export async function fetchTranscriptAfter(
+  paseo: PaseoApi,
+  agentId: string,
+  cursor: TimelineSyncCursor,
+  limit = 100,
+): Promise<TranscriptDelta> {
+  const page = await paseo.agents.ref(agentId).timeline.refetch({
+    direction: "after",
+    cursor,
+    limit,
+  });
+  return {
+    units: transcriptUnits(page.entries),
+    endCursor: page.endCursor ?? null,
+    hasNewer: page.hasNewer,
+    staleCursor: page.staleCursor,
+    gap: page.gap,
+    reset: page.reset,
+  };
+}
+
+function transcriptUnits(entries: TimelinePage["entries"]): TranscriptUnit[] {
   const units: TranscriptUnit[] = [];
-  let messagesSeen = 0;
-  for (const entry of page.entries) {
+  for (const entry of entries) {
     const item = entry.item;
     if (item.type === "user_message") {
       units.push({ kind: "user", text: item.text });
-      messagesSeen += 1;
     } else if (item.type === "assistant_message") {
       units.push({ kind: "assistant", text: item.text });
-      messagesSeen += 1;
     } else if (item.type === "tool_call") {
       units.push(toolUnit(item));
     }
   }
-  return { units, messagesSeen, unreliable: page.entries.length >= limit };
+  return units;
 }
 
 /* ------------------------------------------------------------------ */
@@ -166,7 +199,8 @@ export function buildSnapshotText(
 ): string {
   const budget = options.budget ?? SNAPSHOT_BUDGET;
   const messageUnits = tail.units.filter((unit) => unit.kind !== "tool");
-  const recent = messageUnits.slice(-Math.max(0, options.messages));
+  const recent =
+    options.messages <= 0 ? [] : messageUnits.slice(-Math.max(1, options.messages));
   const lines: string[] = [];
   let used = 0;
   for (let i = recent.length - 1; i >= 0; i -= 1) {
@@ -192,27 +226,13 @@ export function buildSnapshotText(
   return parts.join("\n\n");
 }
 
-export interface SyncCursor {
-  unitsSeen: number;
-  messagesSeen: number;
-}
-
-export interface IncrementResult {
-  text: string;
-  cursor: SyncCursor;
-}
-
 /** 被动同步模式：构建「主会话增量更新」。返回 null 表示没有新内容。 */
 export function buildIncrementText(
-  tail: TranscriptTail,
-  cursor: SyncCursor | null,
+  units: TranscriptUnit[],
   includeDigest: boolean,
-): IncrementResult | null {
-  const start = cursor?.unitsSeen ?? 0;
-  if (start >= tail.units.length) return null;
-  const fresh = tail.units.slice(start);
-  const freshMessages = fresh.filter((unit) => unit.kind !== "tool").slice(-INCREMENT_MESSAGES);
-  const digestLines = includeDigest ? buildDigestLines(fresh, 800) : [];
+): string | null {
+  const freshMessages = units.filter((unit) => unit.kind !== "tool").slice(-INCREMENT_MESSAGES);
+  const digestLines = includeDigest ? buildDigestLines(units, 800) : [];
   if (freshMessages.length === 0 && digestLines.length === 0) return null;
 
   const lines: string[] = [];
@@ -228,10 +248,32 @@ export function buildIncrementText(
   const parts = [`${PROMPT_MARKERS.mainIncrement}（增量更新，生成于 ${new Date().toISOString()}）。`];
   if (lines.length > 0) parts.push(lines.join("\n\n"));
   if (digestLines.length > 0) parts.push(`### 新动作\n${digestLines.join("\n")}`);
-  return {
-    text: parts.join("\n\n"),
-    cursor: { unitsSeen: tail.units.length, messagesSeen: tail.messagesSeen },
-  };
+  return parts.join("\n\n");
+}
+
+/** 每轮都可见的主会话身份信息；即使快照关闭，也不让侧聊靠 cwd 猜“这个项目”。 */
+export function buildSessionBrief(input: {
+  mainAgentId: string;
+  title: string | null;
+  cwd: string | null;
+  provider: string | null;
+  model: string | null;
+  tail?: TranscriptTail | null;
+}): string {
+  const lines = [
+    `${PROMPT_MARKERS.mainBrief}（用于理解用户所说的“这个项目 / 这里 / 当前方案”）。`,
+    `- 主会话 agent: ${input.mainAgentId}`,
+  ];
+  if (input.title) lines.push(`- 主会话标题: ${truncate(input.title, 200)}`);
+  if (input.cwd) lines.push(`- 工作目录: ${input.cwd}`);
+  if (input.provider || input.model) {
+    lines.push(`- Provider/Model: ${[input.provider, input.model].filter(Boolean).join("/")}`);
+  }
+  const lastUser = [...(input.tail?.units ?? [])]
+    .reverse()
+    .find((unit) => unit.kind === "user");
+  if (lastUser) lines.push(`- 最近用户消息: ${truncate(lastUser.text, 600)}`);
+  return lines.join("\n");
 }
 
 /* ------------------------------------------------------------------ */
@@ -248,10 +290,10 @@ export interface SystemPromptOptions {
 export function buildSystemPrompt(options: SystemPromptOptions): string {
   const { mainAgentId, mode, toolsAvailable, passive } = options;
   const contextLine = toolsAvailable
-    ? `Source agent id: ${mainAgentId}\n每次收到用户消息，在回答前先调用 MCP 工具 get_agent_activity（agent id: ${mainAgentId}）读取该主会话的最新消息与活动，再结合当前侧聊历史回答；需要状态时用 get_agent_status。如果工具不可用或调用失败，明确说明并使用已有上下文回答，不要编造。`
+    ? `Source agent id: ${mainAgentId}\n每次收到用户消息，先读 systemPrompt 中的主会话概览，再调用 MCP 工具 get_agent_activity（agent id: ${mainAgentId}）读取该主会话的最新消息与活动，再结合当前侧聊历史回答；需要状态时用 get_agent_status。用户说“这个项目 / 这里 / 当前方案”时，优先依据主会话概览、上下文附件和 get_agent_activity，不要根据 cwd 猜测。如果工具不可用或调用失败，明确说明并使用已有上下文回答，不要编造。`
     : passive
-      ? `Source agent id: ${mainAgentId}\n主会话的首轮快照在本 system prompt 中；后续增量由系统以附件形式同步给你（被动同步模式），最近进展以附件为准。`
-      : `Source agent id: ${mainAgentId}\n回答时如缺少主会话信息，请明确说明而不猜测。`;
+      ? `Source agent id: ${mainAgentId}\n主会话概览在本 system prompt 中；首轮与后续主会话快照由系统以附件形式同步给你（被动同步模式），最近进展以附件为准。`
+      : `Source agent id: ${mainAgentId}\n主会话概览在本 system prompt 中；回答时如缺少主会话信息，请明确说明而不猜测。`;
   const modeLine =
     mode === "ask"
       ? "你处于只读建议模式：不要修改文件、不要执行有副作用的命令；可以读取文件与搜索，用于给出准确的回答。"

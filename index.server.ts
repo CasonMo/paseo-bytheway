@@ -7,7 +7,6 @@ import {
   threadsList,
   threadsPin,
   threadsRebuild,
-  threadsRemove,
   threadsRename,
   updateCheck,
 } from "./shared/contracts";
@@ -27,12 +26,13 @@ import {
   askThread,
   cancelThread,
   rebuildThread,
-  reapOrphans,
-  refreshThreadStates,
-  removeThread,
   renameThread,
   pinThread,
 } from "./server/threads";
+import {
+  refreshThreadStates,
+  startThreadMaintenance,
+} from "./server/thread-recovery";
 import { checkUpdate } from "./server/update";
 
 export default function contribute(server: PluginServerContext) {
@@ -63,25 +63,24 @@ export default function contribute(server: PluginServerContext) {
   const disposePermissionHooks = registerPermissionAutoHandlers(server, readSettings);
   const disposeNotificationHooks = registerNotificationHooks(server, readSettings);
 
-  let reaped = false;
-  const reapOnce = (paseo: Parameters<typeof reapOrphans>[0]) => {
-    if (reaped) return;
-    reaped = true;
-    void reapOrphans(paseo);
+  let stopMaintenance: (() => void) | null = null;
+  const ensureMaintenance = (paseo: Parameters<typeof startThreadMaintenance>[0]) => {
+    stopMaintenance ??= startThreadMaintenance(paseo);
   };
 
   server.handle(threadsList, async (input, { paseo }) => {
     await ensureLoaded();
-    reapOnce(paseo);
+    ensureMaintenance(paseo);
     const threadStatuses = await refreshThreadStates(paseo, input.mainAgentId);
+    const threads = listThreads(input.mainAgentId);
     // 补齐未被逐线程刷新的条目
-    for (const thread of listThreads(input.mainAgentId)) {
+    for (const thread of threads) {
       if (!threadStatuses[thread.id]) {
         threadStatuses[thread.id] = thread.state === "open" ? "idle" : "closed";
       }
     }
     return {
-      threads: listThreads(input.mainAgentId).map(toThreadView),
+      threads: threads.map(toThreadView),
       threadStatuses,
     };
   });
@@ -92,7 +91,7 @@ export default function contribute(server: PluginServerContext) {
   });
 
   server.handle(threadsAsk, async (input, { paseo }) => {
-    reapOnce(paseo);
+    ensureMaintenance(paseo);
     const values = await readSettings();
     const result = await askThread(paseo, values, input);
     await rememberEffectiveConfig(values, result.effectiveConfig);
@@ -106,11 +105,6 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(threadsArchive, async (input, { paseo }) => {
     await archiveThread(paseo, input.threadId);
-    return { ok: true };
-  });
-
-  server.handle(threadsRemove, async (input, { paseo }) => {
-    await removeThread(paseo, input.threadId);
     return { ok: true };
   });
 
@@ -136,6 +130,7 @@ export default function contribute(server: PluginServerContext) {
       input.modeId,
       input.featureValues,
       input.attachments,
+      input.clientRequestId,
     );
     await rememberEffectiveConfig(values, result.effectiveConfig);
     return { threadId: result.threadId, agentId: result.agentId };
@@ -150,6 +145,7 @@ export default function contribute(server: PluginServerContext) {
   return () => {
     disposePermissionHooks();
     disposeNotificationHooks();
+    stopMaintenance?.();
     void flushSave().catch(() => {});
     void flushModelConfigsSave().catch(() => {});
   };

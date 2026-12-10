@@ -6,6 +6,7 @@ import {
   threadsArchive,
   threadsAsk,
   threadsCancel,
+  threadsPin,
   threadsRebuild,
   threadsRename,
   updateCheck,
@@ -41,6 +42,7 @@ import { panelStyles } from "./panel/styles";
 import { displayThreadTitle, statusMeta, threadTitleSuffixes } from "./panel/utils";
 import { useThreadList } from "./panel/use-thread-list";
 import { useModelControls } from "./panel/use-model-controls";
+import { FeatureControl } from "./panel/feature-control";
 import {
   FeatureSheet,
   ModeSheet,
@@ -73,6 +75,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const cancelRpc = useRpc(threadsCancel);
   const rebuildRpc = useRpc(threadsRebuild);
   const renameRpc = useRpc(threadsRename);
+  const pinRpc = useRpc(threadsPin);
   const updateRpc = useRpc(updateCheck);
 
   const settingsState = useSettings(sidekickSettings);
@@ -232,6 +235,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   );
   const [composerRowWidth, setComposerRowWidth] = useState(0);
   const [sending, setSending] = useState(false);
+  const pendingSendRef = useRef<{ key: string; id: string } | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [stopHint, setStopHint] = useState<string | null>(null);
@@ -293,7 +297,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         }
       }
       if (read.length === 0) return;
-      const limitError = checkAttachmentLimits(pendingAttachments, read);
+      const current = pendingAttachmentsRef.current;
+      const limitError = checkAttachmentLimits(current, read);
       if (limitError) {
         for (const item of read) {
           if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
@@ -301,18 +306,23 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         toast.error(attachmentErrorText(limitError));
         return;
       }
-      setPendingAttachments([...pendingAttachments, ...read]);
+      const next = [...current, ...read];
+      pendingAttachmentsRef.current = next;
+      setPendingAttachments(next);
     },
-    [pendingAttachments, attachmentErrorText, toast],
+    [attachmentErrorText, toast],
   );
 
   const removePendingAttachment = useCallback(
     (id: string) => {
-      const target = pendingAttachments.find((item) => item.id === id);
+      const current = pendingAttachmentsRef.current;
+      const target = current.find((item) => item.id === id);
       if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
-      setPendingAttachments(pendingAttachments.filter((item) => item.id !== id));
+      const next = current.filter((item) => item.id !== id);
+      pendingAttachmentsRef.current = next;
+      setPendingAttachments(next);
     },
-    [pendingAttachments],
+    [],
   );
 
   const attachFiles = useCallback(() => {
@@ -398,6 +408,16 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       mimeType,
       data,
     }));
+    const requestKey = [
+      selected?.id ?? "new",
+      question,
+      pendingAttachments.map((item) => item.id).sort().join(","),
+    ].join("\n");
+    const clientRequestId =
+      pendingSendRef.current?.key === requestKey
+        ? pendingSendRef.current.id
+        : newRequestId();
+    pendingSendRef.current = { key: requestKey, id: clientRequestId };
     setSending(true);
     setSendError(null);
     try {
@@ -416,6 +436,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                     ...(thinkingRequest !== undefined ? { thinkingOptionId: thinkingRequest } : {}),
                     ...(sentFeatureValues !== undefined ? { featureValues: sentFeatureValues } : {}),
                   }),
+              clientRequestId,
             })
           : await askRpc({
               mainAgentId: agentId,
@@ -436,12 +457,14 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                   }),
               continuationOf:
                 !willContinue && selected && selected.state === "open" ? selected.agentId : undefined,
-              clientRequestId: newRequestId(),
+              clientRequestId,
             });
       setInput("");
+      pendingSendRef.current = null;
       for (const item of pendingAttachments) {
         if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
       }
+      pendingAttachmentsRef.current = [];
       setPendingAttachments([]);
       await refresh();
       setSelectedId(result.threadId);
@@ -539,12 +562,17 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     if (stoppable.length === 0) return;
     setStoppingBackground(true);
     try {
-      await Promise.allSettled(
+      const results = await Promise.allSettled(
         stoppable.map((item) => paseo.agents.ref(selected.agentId).backgroundWork.stop(item)),
       );
-      toast.show(t.stoppedToast, { variant: "success" });
-    } catch (error) {
-      toast.show(t.subagentsActionFailed(messageOf(error)), { variant: "error" });
+      const failed = results.filter(
+        (result): result is PromiseRejectedResult => result.status === "rejected",
+      );
+      if (failed.length > 0) {
+        toast.show(t.subagentsActionFailed(messageOf(failed[0]?.reason)), { variant: "error" });
+      } else {
+        toast.show(t.stoppedToast, { variant: "success" });
+      }
     } finally {
       setStoppingBackground(false);
     }
@@ -578,6 +606,19 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       }
     },
     [renameRpc, toast, refresh, t],
+  );
+
+  const togglePin = useCallback(
+    async (target: ThreadView) => {
+      try {
+        await pinRpc({ threadId: target.id, pinned: !target.pinned });
+        toast.show(target.pinned ? t.unpinnedToast : t.pinnedToast, { variant: "success" });
+        await refresh();
+      } catch (error) {
+        toast.error(t.pinFailed(messageOf(error)));
+      }
+    },
+    [pinRpc, toast, refresh, t],
   );
 
   /* ---------------- 渲染 ---------------- */
@@ -875,7 +916,9 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
             }}
           >
             <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>
-              {t.stoppedThread(selected.stateReason ?? t.statusStopped)}
+              {t.stoppedThread(
+                localizeServerMessage(selected.stateReason ?? t.statusStopped, locale),
+              )}
             </Text>
             <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11.5 }}>
               {t.stoppedThreadHint}
@@ -1076,47 +1119,18 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               </Pressable>
             ) : null}
             {showRunControlsInline && controlsReady
-              ? featureCatalog.map((feature) => {
-                  const value = featureValues[feature.id] ?? feature.value;
-                  if (feature.type === "toggle") {
-                    const active = Boolean(value);
-                    return (
-                      <Pressable
-                        key={feature.id}
-                        accessibilityRole="switch"
-                        accessibilityState={{ checked: active }}
-                        accessibilityLabel={feature.label}
-                        style={styles.composerChip}
-                        onPress={() => toggleFeature(feature.id, active)}
-                      >
-                        <Text
-                          numberOfLines={1}
-                          style={{
-                            color: active ? theme.colors.accent : theme.colors.foregroundMuted,
-                            fontSize: 11,
-                          }}
-                        >
-                          {feature.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  }
-                  const option = feature.options.find((candidate) => candidate.id === value);
-                  return (
-                    <Pressable
-                      key={feature.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={feature.label}
-                      style={[styles.composerChip, styles.controlChip]}
-                      onPress={() => openFeature(feature.id)}
-                    >
-                      <Text numberOfLines={1} ellipsizeMode="tail" style={styles.thinkingChipText}>
-                        {`${feature.label}: ${option?.label ?? String(value ?? t.providerDefault)}`}
-                      </Text>
-                      <Icon name="ChevronDown" size={10} color={theme.colors.foregroundMuted} />
-                    </Pressable>
-                  );
-                })
+              ? featureCatalog.map((feature) => (
+                  <FeatureControl
+                    key={feature.id}
+                    feature={feature}
+                    value={featureValues[feature.id] ?? feature.value}
+                    variant="chip"
+                    theme={theme}
+                    styles={styles}
+                    onToggle={toggleFeature}
+                    onOpen={openFeature}
+                  />
+                ))
               : null}
             <View style={{ flex: 1, minWidth: 4 }} />
             {running ? (
@@ -1191,6 +1205,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         onSelect={setSelectedId}
         onArchive={(threadId) => void archiveSelected(threadId)}
         onRename={setRenameTarget}
+        onTogglePin={(thread) => void togglePin(thread)}
       />
       <ModelSheet
         open={modelModalOpen}

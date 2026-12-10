@@ -4,9 +4,8 @@ import { basename, join } from "node:path";
 import type { UserAttachment } from "../shared/attachments";
 
 /**
- * 附件落盘：按 线程/消息 分组写入插件数据目录。文件再以 uploaded_file 路径引用
- * 交给 daemon，侧聊 agent 用自己的文件工具读取（与 Paseo 主输入框的文件附件行为一致）；
- * 图片副本保留在同一目录，便于在插件数据目录中查看（daemon timeline 的 user_message 不带图片）。
+ * 附件落盘：按 线程/消息 分组写入插件数据目录。只有非图片文件需要落盘并以
+ * uploaded_file 路径引用；图片走 Paseo 原生 images 通道，不再保存副本。
  */
 
 export interface UploadedFileAttachment {
@@ -38,27 +37,26 @@ export async function saveMessageAttachments(
   attachments: readonly UserAttachment[],
   baseDir: string = defaultBaseDir,
 ): Promise<UploadedFileAttachment[]> {
-  if (attachments.length === 0) return [];
+  const files = attachments.filter((item) => item.kind === "file");
+  if (files.length === 0) return [];
   const dir = messageDir(threadId, messageId, baseDir);
   await mkdir(dir, { recursive: true });
   const saved: UploadedFileAttachment[] = [];
-  for (const [index, item] of attachments.entries()) {
+  for (const [index, item] of files.entries()) {
     const bytes = Buffer.from(item.data, "base64");
     const id = `up_${Date.now().toString(36)}_${index}`;
     const fileName = sanitizeFileName(item.fileName);
     const storedName = `${id}-${fileName}`;
     const path = join(dir, storedName);
     await writeFile(path, bytes);
-    if (item.kind === "file") {
-      saved.push({
-        type: "uploaded_file",
-        id,
-        fileName,
-        mimeType: item.mimeType,
-        size: bytes.byteLength,
-        path,
-      });
-    }
+    saved.push({
+      type: "uploaded_file",
+      id,
+      fileName,
+      mimeType: item.mimeType,
+      size: bytes.byteLength,
+      path,
+    });
   }
   return saved;
 }
@@ -74,6 +72,7 @@ export async function removeThreadUploads(
 export async function sweepStaleUploads(
   baseDir: string = defaultBaseDir,
   maxAgeMs: number = STALE_MAX_AGE_MS,
+  keepThreadIds: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   let entries;
   try {
@@ -84,6 +83,7 @@ export async function sweepStaleUploads(
   const cutoff = Date.now() - maxAgeMs;
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
+    if (keepThreadIds.has(entry.name)) continue;
     const dir = join(baseDir, entry.name);
     try {
       const info = await stat(dir);

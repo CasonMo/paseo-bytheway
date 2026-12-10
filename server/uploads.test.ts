@@ -63,6 +63,18 @@ describe("saveMessageAttachments", () => {
     expect(await saveMessageAttachments("sk_test", "msg_1", [], baseDir)).toEqual([]);
     expect(await readdir(baseDir)).toEqual([]);
   });
+
+  it("does not persist image copies", async () => {
+    const data = Buffer.from("image-bytes").toString("base64");
+    const saved = await saveMessageAttachments(
+      "sk_test",
+      "msg_1",
+      [{ kind: "image", fileName: "pic.png", mimeType: "image/png", data }],
+      baseDir,
+    );
+    expect(saved).toEqual([]);
+    expect(await readdir(baseDir)).toEqual([]);
+  });
 });
 
 describe("removeThreadUploads", () => {
@@ -91,5 +103,13 @@ describe("sweepStaleUploads", () => {
 
   it("tolerates a missing base directory", async () => {
     await expect(sweepStaleUploads(join(baseDir, "missing"))).resolves.toBeUndefined();
+  });
+
+  it("keeps directories for known threads even when old", async () => {
+    await saveMessageAttachments("sk_keep", "msg_1", [textFile("a.txt")], baseDir);
+    const past = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000);
+    await utimes(join(baseDir, "sk_keep"), past, past);
+    await sweepStaleUploads(baseDir, undefined, new Set(["sk_keep"]));
+    expect(await readdir(baseDir)).toEqual(["sk_keep"]);
   });
 });

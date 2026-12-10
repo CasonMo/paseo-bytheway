@@ -33,3 +33,14 @@ test("PLUGIN_VERSION matches package.json", () => {
     throw new Error(`package.json ${pkg.version} != shared/meta ${PLUGIN_VERSION}`);
   }
 });
+
+test("PLUGIN_VERSION matches the lockfile root version", () => {
+  const lock = JSON.parse(readFileSync("package-lock.json", "utf8")) as {
+    version?: string;
+    packages?: Record<string, { version?: string }>;
+  };
+  const lockVersion = lock.packages?.[""]?.version ?? lock.version;
+  if (lockVersion !== PLUGIN_VERSION) {
+    throw new Error(`package-lock.json ${lockVersion} != shared/meta ${PLUGIN_VERSION}`);
+  }
+});

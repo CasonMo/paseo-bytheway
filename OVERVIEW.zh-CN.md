@@ -6,7 +6,7 @@
 
 每条侧聊线程的背后是一个运行在同一工作区的临时 agent：
 
-- 从面板或 `/btw` 等命令发起后，插件在 daemon 侧读取主会话最近的对话并写入 side agent 的 systemPrompt，然后把问题发给该 agent；
+- 从面板或 `/btw` 等命令发起后，插件在 daemon 侧读取主会话概览（标题、目录、最近用户消息）并写入 side agent 的 systemPrompt；首轮历史快照作为 `main-session-context.md` 附件随首条消息发送，然后把问题发给该 agent；
 - 宿主 `AgentChat` 实时渲染侧聊 agent 的时间线（文本、思考、工具调用、待办、权限、Gen-UI），插件在下方保留自己的输入框；
 - 当前侧聊 agent 派生出的 Paseo 子 agent 与 provider 原生 subagent 会合并显示在输入框上方；没有子线程时不显示；
 - 默认「agent 直连」上下文：侧聊 agent 通过 Paseo 内置工具按需读取主会话的最新进展；工具不可用时自动降级为被动同步（每条消息附带增量上下文）；
@@ -26,8 +26,9 @@
 - `/fork [提示词]`：把当前会话转录克隆为一个新的并行会话；
 - Command Center 可打开「ByTheWay 侧聊」面板与设置页；
 - 线程下拉列表可一键复制该线程的 Agent ID（用于把 agent 交给其它工具）；
+- 线程菜单可置顶/取消置顶；置顶线程始终排在线程列表最前，并写入 agent metadata，可在插件数据丢失后恢复；
 - 每个线程标签自带 ✕，一键关闭（归档）该线程；
-- 带问题创建时首条侧聊消息就是用户问题；空问题重建会发送一条简短占位提示。首轮快照和接续/重建说明放在 side agent 的 systemPrompt 里，不会显示在 AgentChat 会话中；
+- 带问题创建时首条侧聊消息就是用户问题；空问题重建会发送一条简短占位提示。主会话概览和接续/重建说明放在 side agent 的 systemPrompt 里；首轮历史快照作为 `main-session-context.md` 附件显示在 AgentChat 会话中；
 - 右上角提供本仓库的 GitHub Issue 入口（「提 Issue / 提功能」）——仅在你点击时经系统浏览器打开；桌面端图标按钮支持 hover tooltip；
 - 桌面端底部输入框 Enter 发送、Shift+Enter 换行（与 Paseo 主输入框一致）；
 - **附件**：回形针按钮可选择图片或文件，桌面端也可直接从剪贴板粘贴图片/文件。图片走 Paseo 原生图片通道直达模型；其它文件落盘到插件数据目录后以路径引用，由侧聊 agent 用自己的文件工具读取（与 Paseo 主输入框一致）。每条消息最多 8 个附件、单文件 ≤ 10MB、合计 ≤ 20MB；可以不输文字只发附件。已发送的附件由 AgentChat 在会话里显示。选择/粘贴附件目前仅桌面（web）端支持；
@@ -55,7 +56,7 @@ Paseo 设置 → 插件 → ByTheWay 侧聊：
 ## 数据与权限
 
 - 读取：通过本机 Paseo daemon 读取主会话与侧聊 agent 的时间线（用于组装上下文与界面展示），并读取侧聊 agent 的子 agent 元数据与 provider subagent 状态事件（用于输入框上方的 Subagent 管理）；
-- 写入：仅写本机插件数据目录 `~/.paseo/plugin-data/paseo-bytheway/`（线程注册表、模型配置记忆，以及你上传的附件副本——图片与文件——按 `uploads/<threadId>/<messageId>/` 分组；模型配置记忆只含 Mode / 思考档 / Features 控制项，不含对话内容，最多保留最近 50 个模型）。删除线程时清理其附件目录；遗留附件目录 14 天后自动清扫；
+- 写入：仅写本机插件数据目录 `~/.paseo/plugin-data/paseo-bytheway/`（线程注册表、模型配置记忆，以及你上传的非图片附件副本——图片走 Paseo 原生 images 通道、不落盘——按 `uploads/<threadId>/<messageId>/` 分组；模型配置记忆只含 Mode / 思考档 / Features 控制项，不含对话内容，最多保留最近 50 个模型）。删除线程时清理其附件目录；只有注册表中已不存在的线程遗留目录会在 14 天后自动清扫；
 - 网络：侧聊消息中的远程图片由客户端直接从其 HTTP(S) 地址加载，图片所在站点会收到该请求与客户端的网络地址；侧聊的提问、上下文、附件与工具结果会发送给你配置的模型提供方；面板打开时会向 `raw.githubusercontent.com` 读取本插件 main 分支的 `package.json` / `paseo-plugin.json` 以检查更新（仅版本号，不上传任何会话数据）；面板底部的反馈入口仅在你点击时经系统浏览器打开本仓库的 GitHub Issue 页面。
 - 权限：侧聊 agent 创建时继承主会话的 Mode、思考档与 provider features（如 opencode 的 auto_accept），权限行为默认与主会话一致。审批 UI 由宿主 AgentChat 在会话内渲染。默认策略为「跟随主会话」，插件不接管权限处理，侧聊与主会话行为一致；可选插件策略包括自动放行只读、全部拒绝、或无人处理时按设置分级超时自动拒绝；
 - 停止：优先通过 Paseo 工具请求取消；未生效时提示在原生标签页中停止。
@@ -71,5 +72,5 @@ Paseo 设置 → 插件 → ByTheWay 侧聊：
 - Subagent 胶囊当前只汇总当前 host/daemon 上的 Paseo 子 agent 与 provider subagent；跨 host 委派的 agent 暂不显示。
 - 模型配置记忆以实际生效值为准；如果保存的 Mode、思考档或 Feature 在当前 provider/model 目录中已不存在，会回退到当前默认值，不会阻塞发送。
 - AgentChat 负责 transcript；输入框仍由插件持有并走 `threadsAsk`，所以「运行中发送」、模型配置记忆、附件、实验性取消、Subagent/后台任务胶囊继续生效。插件权限策略与超时仍生效，策略允许询问时审批在宿主会话内完成。
-- 首轮快照、接续说明和重建说明写入 side agent 的 systemPrompt，因此会话从干净的用户问题开始；首轮之后的 passive 增量仍以附件形式发送，并显示在 AgentChat 里。
+- 主会话概览、接续说明和重建说明写入 side agent 的 systemPrompt；首轮历史快照、接续/重建摘要与 passive 增量都以附件形式发送，并显示在 AgentChat 里。
 - 非图片附件以本地路径引用：侧聊 agent 需要有文件读取工具才能打开（只读模式也可以读）。附件选择与剪贴板粘贴需要桌面（web）客户端；移动端照常发送文本。已发送附件由 AgentChat 展示。

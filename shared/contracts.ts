@@ -144,12 +144,6 @@ export const threadsArchive = defineRpc({
   output: z.object({ ok: z.boolean() }),
 });
 
-export const threadsRemove = defineRpc({
-  name: "bytheway.threads.remove",
-  input: z.object({ threadId: z.string().min(1) }),
-  output: z.object({ ok: z.boolean() }),
-});
-
 export const threadsRename = defineRpc({
   name: "bytheway.threads.rename",
   input: z.object({ threadId: z.string().min(1), title: z.string().trim().min(1).max(120) }),
@@ -172,6 +166,7 @@ export const threadsRebuild = defineRpc({
     modeId: z.string().min(1).max(200).nullable().optional(),
     thinkingOptionId: z.string().min(1).max(200).nullable().optional(),
     featureValues: featureValuesInputSchema.optional(),
+    clientRequestId: z.string().min(1).max(200).optional(),
   }),
   output: z.object({ threadId: z.string(), agentId: z.string() }),
 });

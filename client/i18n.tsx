@@ -73,6 +73,8 @@ export interface UIStrings {
   noThreadMatches: string;
   currentBadge: string;
   rename: string;
+  pin: string;
+  unpin: string;
   copyId: string;
   archive: string;
   closeTab: string;
@@ -98,6 +100,9 @@ export interface UIStrings {
   archiveFailed: (error: string) => string;
   renamedToast: string;
   renameFailed: (error: string) => string;
+  pinnedToast: string;
+  unpinnedToast: string;
+  pinFailed: (error: string) => string;
   stopIneffective: string;
 
   subagentsPillOne: string;
@@ -205,6 +210,8 @@ export function useT(): UIStrings {
       noThreadMatches: t("noThreadMatches"),
       currentBadge: t("currentBadge"),
       rename: t("rename"),
+      pin: t("pin"),
+      unpin: t("unpin"),
       copyId: t("copyId"),
       archive: t("archive"),
       closeTab: t("closeTab"),
@@ -230,6 +237,9 @@ export function useT(): UIStrings {
       archiveFailed: (error: string) => t("archiveFailed", { error }),
       renamedToast: t("renamedToast"),
       renameFailed: (error: string) => t("renameFailed", { error }),
+      pinnedToast: t("pinnedToast"),
+      unpinnedToast: t("unpinnedToast"),
+      pinFailed: (error: string) => t("pinFailed", { error }),
       stopIneffective: t("stopIneffective"),
 
       subagentsPillOne: t("subagentsPillOne"),
@@ -285,6 +295,13 @@ export function localizeServerMessage(messageText: string, locale: string): stri
   }
   if (messageText.includes("线程不存在")) return "Thread not found.";
   if (messageText.includes("侧聊当前不在运行中")) return "Side chat is not running.";
+  if (messageText.includes("仍在运行，请先停止再重建")) {
+    return "This side chat is still running — stop it before rebuilding.";
+  }
+  if (messageText === "已停止") return "Stopped";
+  if (messageText === "已归档") return "Archived";
+  if (messageText === "会话不存在") return "Session not found";
+  if (messageText === "会话已归档或不存在") return "Session archived or unavailable";
   if (messageText.includes("已发起取消请求")) {
     return "Cancellation requested (experimental). If it does not take effect in 5s, open the tab to stop.";
   }
@@ -294,6 +311,9 @@ export function localizeServerMessage(messageText: string, locale: string): stri
   }
   if (messageText.includes("运行配置切换失败")) {
     return "Agent settings switch failed — the message was not sent. Try again from the side chat panel.";
+  }
+  if (messageText.includes("无法解析 provider 默认模式")) {
+    return "Could not resolve the provider's default mode.";
   }
   if (messageText.includes("模型切换失败") || messageText.includes("模型切换未生效")) {
     return "Model switch failed — try again, or start a new thread with the desired model.";

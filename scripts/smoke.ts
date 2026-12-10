@@ -129,6 +129,8 @@ async function main(): Promise<void> {
     const agent2 = client.agents.ref(rebuilt.agentId);
     const answer3 = await waitNewAnswer(agent2, 0, 180_000);
     if (!/smoke3/.test(answer3)) fail(`重建回答异常: ${answer3.slice(0, 200)}`);
+    const oldSnapshot = await client.agents.ref(first.agentId).refresh();
+    if (!oldSnapshot?.agent.archivedAt) fail("重建后旧 agent 应已归档");
     console.log(`[4] rebuild ok: ${answer3.slice(0, 80).replace(/\n/g, " ")}`);
 
     // 5. 清理
