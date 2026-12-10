@@ -8,10 +8,10 @@ main session keeps working, and nothing is written to the main transcript.
 Each side thread is backed by a temporary agent in the same workspace:
 
 - When a thread starts (from the panel or the `/btw`-family commands), the plugin reads
-  the main session's recent conversation as a first-turn context snapshot and sends the
-  question to a side agent;
-- The panel subscribes directly to the side agent's timeline and streams text, thinking,
-  tool calls, todos, permission requests, and per-turn usage live;
+  the main session's recent conversation into the side agent's systemPrompt and sends the
+  question to that agent;
+- The host `AgentChat` renders the side agent's timeline live (text, thinking, tool calls,
+  todos, permissions, and Gen-UI), while the plugin keeps its own composer below it;
 - The thread directory follows Paseo agent updates live, with a 60-second metadata fallback;
   the daemon reads agents in one batch instead of refreshing each thread separately;
 - The composer shows the active side agent's background work with a stop action; workspace
@@ -45,9 +45,6 @@ Each side thread is backed by a temporary agent in the same workspace:
   count and running state. Open a row to view details; Paseo child agents can be detached or
   archived, and finished subagents can be batch-archived. Provider-native subagents are
   view-only;
-- A **Main session** pill floats beside Subagent and opens the main agent tab;
-- The final assistant message has a footer with copy, usage stats, and the current turn's
-  elapsed time. Historical turns without per-turn usage only expose copy;
 - New threads default to Follow: Mode, Thinking, and Features snapshot the main session when
   the provider/model match; otherwise the target provider/model defaults are used. Existing
   threads update in place without replacing the backing subagent, using Paseo 0.20's
@@ -57,8 +54,10 @@ Each side thread is backed by a temporary agent in the same workspace:
 - The threads dropdown can copy a thread's agent id to the clipboard (for handing the
   agent to another tool);
 - Each thread tab has a ✕ that archives that thread in one click;
-- In the built-in transcript, the thread starts with the original user prompt, reconstructed
-  from the initial side-agent message so long threads do not lose the question;
+- When a thread starts with a question, the first side-agent message is that question. An
+  empty rebuild sends a short placeholder prompt. The first-turn context snapshot and
+  continuation/rebuild instructions live in the agent's systemPrompt, so they do not appear
+  in the AgentChat transcript;
 - The top-right Issue action opens this repository's GitHub issue form in your system
   browser only when you click it; icon-only controls show hover tooltips on desktop;
 - On desktop the panel composer sends with Enter and inserts a newline with Shift+Enter
@@ -68,20 +67,17 @@ Each side thread is backed by a temporary agent in the same workspace:
   channel to the model; other files are stored under the plugin data directory and referenced
   by path, so the side agent reads them with its own file tools (same as the main Paseo
   composer). Up to 8 attachments per message, 10 MB per file, 20 MB total; a message can be
-  attachments-only. Sent attachments are echoed inside the user message bubble (image
-  thumbnails, file name chips) from the local upload copy; tapping a thumbnail opens an
-  in-panel full-size preview. Picking/pasting attachments is
-  desktop (web) only for now;
+  attachments-only. Sent attachments are rendered by the host AgentChat transcript.
+  Picking/pasting attachments is desktop (web) only for now;
 - While a side chat is answering, the composer shows only Stop (when idle it shows only
   Send); pressing Enter queues the new message until the current answer finishes by
   default (a toast confirms), and Settings can switch to interrupting the current answer;
 - Assistant text uses the host Markdown renderer, falling back to plain streamed text when the host renderer is unavailable; the UI language follows the Paseo app language;
-- With Conversation mode set to AgentChat, the selected side thread and its composer are
-  rendered by Paseo's own `AgentChat`, so Gen-UI blocks, host tool cards, diffs, approvals and
-  attachments match the agent tab. The plugin composer and its Subagent, background-work and
-  main-session pills are hidden; thread tabs stay. New and stopped threads keep the built-in
-  composer because there is no open agent to embed; older hosts without `AgentChat`
-  automatically keep the built-in transcript;
+- Open side threads are rendered by Paseo's own `AgentChat`, so Gen-UI blocks, host tool
+  cards, diffs, approvals and attachments match the agent tab. The plugin keeps its own
+  composer below AgentChat (model/thinking/mode/features, attachments, queue, stop), plus
+  the Subagent and background-work pills above it. New and stopped threads show the
+  plugin's empty/stopped state and composer because there is no open agent to embed;
 - The panel shows a banner when a newer plugin version is available on GitHub main, including
   the required Paseo version (apply with `paseo plugin update paseo-bytheway` in a terminal).
 
@@ -96,16 +92,6 @@ Settings → Plugins → ByTheWay 侧聊:
   and Features for each model
 - New threads can pick any provider; existing threads switch models in place within their own provider only
 - First-turn snapshot depth, action digest, context fallback
-- Chat display (Full / Collapse tool calls / Collapse turns, default Collapse turns):
-  Collapse tool calls folds consecutive calls in the same turn; Collapse turns folds the
-  completed turn's work into one summary row and keeps the final reply, leaving the running
-  turn open. Both expand to individual calls; set the same value manually in Paseo's Chat display
-- Conversation mode (Built-in / AgentChat, default Built-in): AgentChat uses Paseo's own
-  conversation and composer for the selected side thread, so Gen-UI blocks, host tool cards,
-  diffs and approvals render exactly as in the agent tab; the plugin composer and its
-  Subagent/background/main-session pills are hidden. Built-in keeps the plugin transcript and
-  composer with collapsible turns, the message footer, and jump-to-latest. New and stopped
-  threads keep the built-in composer. Hosts without `AgentChat` fall back to Built-in
 - Attach side agents to the main session as children
 - AI thread titles and the title-generation model
 - Send while running: queue (default) / interrupt
@@ -139,12 +125,9 @@ clients, the composer lifts above the on-screen keyboard while it is open.
   in your external browser, only when you click it.
 - Permissions: new side agents inherit the main session's mode, thinking level, and provider
   feature toggles (for example OpenCode's auto-accept) at creation, so permission
-  behaviour matches the main session by default. Tool permission requests from side
-  agents appear inline in the panel for approval or denial; question-type requests render
-  as a step-by-step form (one question per screen, single-select advances automatically,
-  all answers submitted once at the last step; when the provider allows a free-form
-  answer, an "Other…" field is shown). By default the plugin leaves permission
-  handling to Paseo itself ("follow"), so side agents behave like the main session;
+  behaviour matches the main session by default. Approval UI is rendered by the host
+  AgentChat transcript. By default the plugin leaves permission handling to Paseo itself
+  ("follow"), so side agents behave like the main session;
   optional plugin policies can auto-allow read-only requests, deny all, or auto-deny
   unanswered requests after the configured tiered timeout;
 - Stop: cancellation is requested through Paseo's tools first; if it does not take
@@ -175,24 +158,13 @@ clients, the composer lifts above the on-screen keyboard while it is open.
 - Model memory uses effective values. If a stored Mode, thinking level, or Feature no longer
   exists for the current provider/model, it falls back to the current default instead of
   blocking the send.
-- AgentChat mode follows the host transcript: the plugin's own message footer, turn separator,
-  jump-to-latest button, running status row, inline permission banner, composer, and
-  Subagent/background/main-session pills are replaced by Paseo's presentation or hidden.
-  The plugin's permission policy and timeouts still apply; when that policy allows asking,
-  approvals are answered in the host chat.
-- In AgentChat mode the first row is the host's timeline entry as stored. A normal side
-  thread starts with the plain user message; continuation/rebuild wrapper text is not
-  stripped by the plugin, unlike the built-in transcript.
-- In AgentChat mode the panel still subscribes to the side-agent timeline for thread status
-  and running/stop state; the conversation and composer are rendered by the host from the
-  same local daemon timeline and are not sent anywhere else.
-- AgentChat mode bypasses the plugin's send path: the host composer sends directly to the
-  selected side agent, so the plugin's Send while running setting, model-config memory,
-  attachment upload/echo/preview, experimental cancel, and the Subagent/background/main-session
-  pills do not apply. Paseo's own queue, stop, and attachment behavior applies; the plugin's
-  permission policy and timeouts still apply, with approvals shown in the host chat when
-  asking is allowed.
+- AgentChat renders the host transcript; the plugin still owns the composer and sends through
+  its thread RPC, so Send while running, model-config memory, attachments, experimental cancel,
+  the Subagent pill, and the background-work row keep working. The plugin's permission policy
+  and timeouts still apply; approvals are shown in the host chat when asking is allowed.
+- The first-turn snapshot, continuation instructions, and rebuild instructions live in the
+  side agent's systemPrompt, so the transcript starts with the plain user question. Passive
+  sync increments after the first turn are sent as attachments and appear in the host chat.
 - Non-image attachments are referenced by local path: the side agent needs its file-reading
   tools to open them (read-only modes can still read). Attachment picking and clipboard paste
-  require the desktop (web) client; mobile clients send text as before. Bubble echo only covers
-  messages sent since 0.7.1 (earlier messages have no local upload copy).
+  require the desktop (web) client; mobile clients send text as before.

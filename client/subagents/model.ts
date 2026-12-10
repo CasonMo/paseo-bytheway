@@ -1,5 +1,3 @@
-import type { LiveItem, ToolItem } from "../live/types";
-
 export const PARENT_AGENT_ID_LABEL = "paseo.parent-agent-id";
 
 export type SubagentKind = "paseo" | "provider";
@@ -98,7 +96,7 @@ export function bucketForPaseoAgent(agent: PaseoSubagentAgentLike): SubagentBuck
 }
 
 export function bucketForProviderStatus(
-  status: ProviderSubagentDescriptorLike["status"] | ToolItem["status"],
+  status: ProviderSubagentDescriptorLike["status"],
 ): SubagentBucket {
   switch (status) {
     case "running":
@@ -164,74 +162,20 @@ export function providerSubagentRow(descriptor: ProviderSubagentDescriptorLike):
   };
 }
 
-export function providerRowsFromTimeline(
-  items: LiveItem[],
-  parentAgentId: string,
-  fallbackProvider: string | null,
-  now = Date.now(),
-): SubagentRow[] {
-  const rows = new Map<string, SubagentRow>();
-  let index = 0;
-  for (const item of items) {
-    if (item.kind !== "tool") continue;
-    const detail = item.detail;
-    if (!detail || detail.type !== "sub_agent") continue;
-    const id = readNonEmptyString(detail.childSessionId) ?? item.callId;
-    const title = readNonEmptyString(detail.subAgentType) ?? item.name ?? "Subagent";
-    const description = readNonEmptyString(detail.description);
-    const displayTitle = description ?? title;
-    const subtitle = uniqueParts([
-      title !== displayTitle ? title : null,
-      fallbackProvider,
-    ]).join(" · ");
-    rows.set(id, {
-      key: `provider:${id}`,
-      kind: "provider",
-      id,
-      parentAgentId,
-      title: displayTitle,
-      subtitle: subtitle || null,
-      provider: fallbackProvider,
-      model: null,
-      bucket: bucketForProviderStatus(item.status),
-      rawStatus: item.status,
-      createdAt: now + index,
-      updatedAt: now + index,
-      toolCallId: item.callId,
-    });
-    index += 1;
-  }
-  return [...rows.values()];
-}
-
 export function mergeSubagentRows(input: {
   parentAgentId: string;
   paseoAgents: PaseoSubagentAgentLike[];
   providerDescriptors: ProviderSubagentDescriptorLike[];
-  timelineRows?: SubagentRow[];
   hiddenProviderIds?: ReadonlySet<string>;
   now?: number;
 }): SubagentRow[] {
   const now = input.now ?? Date.now();
   const hidden = input.hiddenProviderIds ?? new Set<string>();
   const rows = new Map<string, SubagentRow>();
-  const toolCallToKey = new Map<string, string>();
-  const timelineKeys = new Set<string>();
-
-  for (const row of input.timelineRows ?? []) {
-    rows.set(row.key, row);
-    timelineKeys.add(row.key);
-    if (row.toolCallId) toolCallToKey.set(row.toolCallId, row.key);
-  }
 
   for (const descriptor of input.providerDescriptors) {
     if (descriptor.parentAgentId !== input.parentAgentId) continue;
     const key = `provider:${descriptor.id}`;
-    if (descriptor.toolCallId) {
-      const seedKey = toolCallToKey.get(descriptor.toolCallId);
-      if (seedKey && seedKey !== key && timelineKeys.has(seedKey)) rows.delete(seedKey);
-      toolCallToKey.set(descriptor.toolCallId, key);
-    }
     rows.set(key, providerSubagentRow(descriptor));
   }
 

@@ -1,12 +1,10 @@
 import { usePaseo } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { LiveItem } from "../live/types";
 import {
   countFinishedSubagents,
   isFinishedSubagent,
   mergeSubagentRows,
   PARENT_AGENT_ID_LABEL,
-  providerRowsFromTimeline,
   summarizeSubagents,
   type PaseoSubagentAgentLike,
   type ProviderSubagentDescriptorLike,
@@ -32,8 +30,6 @@ const PASEO_REFRESH_INTERVAL_MS = 2_500;
 
 export function useSidekickSubagents(
   parentAgentId: string | null,
-  items: LiveItem[],
-  fallbackProvider: string | null,
 ): SubagentActions {
   const paseo = usePaseo();
   const generationRef = useRef(0);
@@ -155,19 +151,6 @@ export function useSidekickSubagents(
     };
   }, [paseo, parentAgentId]);
 
-  const timelineRows = useMemo(
-    () =>
-      parentAgentId
-        ? providerRowsFromTimeline(
-            items,
-            parentAgentId,
-            fallbackProvider,
-            seedEpochRef.current,
-          )
-        : [],
-    [items, parentAgentId, fallbackProvider],
-  );
-
   const descriptors = useMemo(
     () => [...providerDescriptors.values()],
     [providerDescriptors],
@@ -180,12 +163,11 @@ export function useSidekickSubagents(
             parentAgentId,
             paseoAgents,
             providerDescriptors: descriptors,
-            timelineRows,
             hiddenProviderIds,
             now: seedEpochRef.current,
           })
         : [],
-    [parentAgentId, paseoAgents, descriptors, timelineRows, hiddenProviderIds],
+    [parentAgentId, paseoAgents, descriptors, hiddenProviderIds],
   );
 
   const summary = useMemo(() => summarizeSubagents(rows), [rows]);

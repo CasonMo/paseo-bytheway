@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { LiveItem } from "../live/types";
 import {
   bucketForPaseoAgent,
   bucketForProviderStatus,
   countFinishedSubagents,
   isFinishedSubagent,
   mergeSubagentRows,
-  providerRowsFromTimeline,
   summarizeSubagents,
   type PaseoSubagentAgentLike,
   type ProviderSubagentDescriptorLike,
@@ -42,25 +40,6 @@ function providerDescriptor(
   };
 }
 
-function toolItem(overrides: Partial<Extract<LiveItem, { kind: "tool" }>> = {}): LiveItem {
-  return {
-    kind: "tool",
-    key: "tool:tool-1",
-    callId: "tool-1",
-    name: "Task",
-    status: "running",
-    detail: {
-      type: "sub_agent",
-      subAgentType: "Explore",
-      description: "Find the auth flow",
-      childSessionId: "provider-1",
-    },
-    error: null,
-    turnId: null,
-    ...overrides,
-  };
-}
-
 describe("subagent status mapping", () => {
   it("maps Paseo agent status and attention to the native-like bucket", () => {
     expect(bucketForPaseoAgent(paseoAgent())).toBe("running");
@@ -80,47 +59,7 @@ describe("subagent status mapping", () => {
   });
 });
 
-describe("provider timeline seed", () => {
-  it("uses childSessionId when present and falls back to the tool call id", () => {
-    const rows = providerRowsFromTimeline(
-      [
-        toolItem(),
-        toolItem({
-          key: "tool:tool-2",
-          callId: "tool-2",
-          detail: {
-            type: "sub_agent",
-            subAgentType: "Reviewer",
-            description: "Review the patch",
-          },
-        }),
-      ],
-      "parent-1",
-      "claude",
-      1_000,
-    );
-    expect(rows.map((row) => row.id)).toEqual(["provider-1", "tool-2"]);
-    expect(rows[0]?.title).toBe("Find the auth flow");
-    expect(rows[1]?.title).toBe("Review the patch");
-  });
-});
-
 describe("mergeSubagentRows", () => {
-  it("replaces a timeline seed when the live descriptor arrives", () => {
-    const seed = providerRowsFromTimeline([toolItem()], "parent-1", "claude", 1_000);
-    const rows = mergeSubagentRows({
-      parentAgentId: "parent-1",
-      paseoAgents: [],
-      providerDescriptors: [providerDescriptor({ subtitle: "claude-sonnet" })],
-      timelineRows: seed,
-      now: 1_100,
-    });
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.key).toBe("provider:provider-1");
-    expect(rows[0]?.subtitle).toContain("claude-sonnet");
-    expect(rows[0]?.toolCallId).toBe("tool-1");
-  });
-
   it("merges Paseo children, filters hidden providers, and sorts by creation", () => {
     const rows = mergeSubagentRows({
       parentAgentId: "parent-1",

@@ -10,7 +10,6 @@ import {
   threadsRemove,
   threadsRename,
   updateCheck,
-  uploadsForMessage,
 } from "./shared/contracts";
 import { sidekickSettings, type SidekickSettings } from "./shared/settings";
 import { toThreadView } from "./shared/types";
@@ -35,7 +34,6 @@ import {
   pinThread,
 } from "./server/threads";
 import { checkUpdate } from "./server/update";
-import { readMessageAttachments } from "./server/uploads";
 
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(sidekickSettings);
@@ -115,10 +113,6 @@ export default function contribute(server: PluginServerContext) {
     await removeThread(paseo, input.threadId);
     return { ok: true };
   });
-
-  server.handle(uploadsForMessage, async (input) => ({
-    attachments: await readMessageAttachments(input.threadId, input.messageId),
-  }));
 
   server.handle(threadsRename, async (input, { paseo }) => {
     await renameThread(paseo, input.threadId, input.title);

@@ -133,24 +133,6 @@ export const threadsAsk = defineRpc({
   }),
 });
 
-/** 消息气泡回显用的已落盘附件（图片带 base64；旧消息无副本时为空）。 */
-export const storedAttachmentSchema = z.object({
-  kind: z.enum(["image", "file"]),
-  fileName: z.string(),
-  mimeType: z.string(),
-  data: z.string().optional(),
-});
-export type StoredAttachment = z.infer<typeof storedAttachmentSchema>;
-
-export const uploadsForMessage = defineRpc({
-  name: "bytheway.uploads.for-message",
-  input: z.object({
-    threadId: z.string().min(1).max(200),
-    messageId: z.string().min(1).max(200),
-  }),
-  output: z.object({ attachments: z.array(storedAttachmentSchema) }),
-});
-
 export const threadsArchive = defineRpc({
   name: "bytheway.threads.archive",
   input: z.object({ threadId: z.string().min(1) }),

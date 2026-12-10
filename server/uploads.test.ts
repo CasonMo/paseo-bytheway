@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { UserAttachment } from "../shared/attachments";
 import {
-  readMessageAttachments,
   removeThreadUploads,
   saveMessageAttachments,
   sweepStaleUploads,
@@ -63,76 +62,6 @@ describe("saveMessageAttachments", () => {
   it("returns empty list for no attachments without creating directories", async () => {
     expect(await saveMessageAttachments("sk_test", "msg_1", [], baseDir)).toEqual([]);
     expect(await readdir(baseDir)).toEqual([]);
-  });
-});
-
-describe("readMessageAttachments", () => {
-  it("round-trips images with base64 and files without bytes", async () => {
-    const imageData = Buffer.from("png-bytes").toString("base64");
-    await saveMessageAttachments(
-      "sk_test",
-      "msg_1",
-      [
-        { kind: "image", fileName: "pic.png", mimeType: "image/png", data: imageData },
-        textFile("notes.txt", "hello"),
-      ],
-      baseDir,
-    );
-    const read = await readMessageAttachments("sk_test", "msg_1", baseDir);
-    expect(read).toEqual([
-      { kind: "image", fileName: "pic.png", mimeType: "image/png", data: imageData },
-      { kind: "file", fileName: "notes.txt", mimeType: "text/plain" },
-    ]);
-  });
-
-  it("returns empty for unknown thread or message", async () => {
-    expect(await readMessageAttachments("sk_missing", "msg_1", baseDir)).toEqual([]);
-    await saveMessageAttachments("sk_test", "msg_1", [textFile("a.txt")], baseDir);
-    expect(await readMessageAttachments("sk_test", "msg_other", baseDir)).toEqual([]);
-  });
-
-  it("ignores traversal in a tampered manifest", async () => {
-    await saveMessageAttachments("sk_test", "msg_1", [textFile("a.txt")], baseDir);
-    const dir = join(baseDir, "sk_test", "msg_1");
-    const manifest = JSON.parse(await readFile(join(dir, "index.json"), "utf8"));
-    manifest.push({
-      kind: "image",
-      fileName: "evil.png",
-      mimeType: "image/png",
-      storedName: "../../../etc/passwd",
-    });
-    const { writeFile } = await import("node:fs/promises");
-    await writeFile(join(dir, "index.json"), JSON.stringify(manifest));
-    const read = await readMessageAttachments("sk_test", "msg_1", baseDir);
-    expect(read).toHaveLength(1);
-    expect(read[0].kind).toBe("file");
-  });
-
-  it("skips symlinked, oversized, and non-image entries in a tampered manifest", async () => {
-    const imageData = Buffer.from("png-bytes").toString("base64");
-    await saveMessageAttachments(
-      "sk_test",
-      "msg_1",
-      [{ kind: "image", fileName: "pic.png", mimeType: "image/png", data: imageData }],
-      baseDir,
-    );
-    const dir = join(baseDir, "sk_test", "msg_1");
-    const { symlink, writeFile } = await import("node:fs/promises");
-    const outside = join(baseDir, "outside.png");
-    await writeFile(outside, Buffer.from("outside-bytes"));
-    await symlink(outside, join(dir, "link.png"));
-    await writeFile(join(dir, "huge.png"), Buffer.alloc(11 * 1024 * 1024));
-    const manifest = JSON.parse(await readFile(join(dir, "index.json"), "utf8"));
-    manifest.push(
-      { kind: "image", fileName: "link.png", mimeType: "image/png", storedName: "link.png" },
-      { kind: "image", fileName: "huge.png", mimeType: "image/png", storedName: "huge.png" },
-      { kind: "image", fileName: "fake.png", mimeType: "text/html", storedName: "link.png" },
-    );
-    await writeFile(join(dir, "index.json"), JSON.stringify(manifest));
-    const read = await readMessageAttachments("sk_test", "msg_1", baseDir);
-    expect(read).toEqual([
-      { kind: "image", fileName: "pic.png", mimeType: "image/png", data: imageData },
-    ]);
   });
 });
 

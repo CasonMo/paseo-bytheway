@@ -248,10 +248,10 @@ export interface SystemPromptOptions {
 export function buildSystemPrompt(options: SystemPromptOptions): string {
   const { mainAgentId, mode, toolsAvailable, passive } = options;
   const contextLine = toolsAvailable
-    ? `主会话的 agent id 是 ${mainAgentId}。当你需要了解主会话的最新进展（用户正在做什么、最近改了什么）时，调用 MCP 工具 get_agent_activity（传入该 id）读取其最近活动摘要；需要状态时用 get_agent_status。不要凭空猜测主会话的内容。`
+    ? `Source agent id: ${mainAgentId}\n每次收到用户消息，在回答前先调用 MCP 工具 get_agent_activity（agent id: ${mainAgentId}）读取该主会话的最新消息与活动，再结合当前侧聊历史回答；需要状态时用 get_agent_status。如果工具不可用或调用失败，明确说明并使用已有上下文回答，不要编造。`
     : passive
-      ? `主会话的上下文会由系统以附件形式同步给你（被动同步模式），最近进展以附件为准。`
-      : `回答时如缺少主会话信息，请明确说明而不猜测。`;
+      ? `Source agent id: ${mainAgentId}\n主会话的首轮快照在本 system prompt 中；后续增量由系统以附件形式同步给你（被动同步模式），最近进展以附件为准。`
+      : `Source agent id: ${mainAgentId}\n回答时如缺少主会话信息，请明确说明而不猜测。`;
   const modeLine =
     mode === "ask"
       ? "你处于只读建议模式：不要修改文件、不要执行有副作用的命令；可以读取文件与搜索，用于给出准确的回答。"
@@ -288,12 +288,25 @@ export async function detectToolsAvailable(paseo: PaseoApi): Promise<boolean> {
   if (toolsCache && Date.now() - toolsCache.at < 60_000) return toolsCache.value;
   try {
     const { config } = await paseo.config.get();
-    const injected =
-      (config as { daemon?: { mcp?: { injectIntoAgents?: boolean } } }).daemon?.mcp
-        ?.injectIntoAgents === true;
+    const injected = toolsInjectedFromConfig(config);
     toolsCache = { value: injected, at: Date.now() };
     return injected;
   } catch {
     return toolsCache?.value ?? true;
   }
+}
+
+/** Paseo exposes daemon config either at the root or under `daemon`, depending on the caller. */
+export function toolsInjectedFromConfig(config: unknown): boolean {
+  const root = config as
+    | {
+        daemon?: { mcp?: { injectIntoAgents?: boolean } };
+        mcp?: { injectIntoAgents?: boolean };
+      }
+    | null
+    | undefined;
+  return (
+    root?.daemon?.mcp?.injectIntoAgents === true ||
+    root?.mcp?.injectIntoAgents === true
+  );
 }

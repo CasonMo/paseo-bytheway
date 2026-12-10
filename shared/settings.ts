@@ -1,35 +1,16 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
-export const CHAT_DISPLAYS = ["full", "collapseToolCalls", "collapseTurns"] as const;
-export type ChatDisplay = (typeof CHAT_DISPLAYS)[number];
-
-/** 会话由谁渲染：插件自绘（默认）或宿主时间线（支持 Gen-UI 等宿主渲染器）。 */
-export const TRANSCRIPT_RENDERERS = ["builtin", "host"] as const;
-export type TranscriptRenderer = (typeof TRANSCRIPT_RENDERERS)[number];
-
-/** 每种会话渲染方式的共享元数据；新增枚举值时必须同步补全。 */
-export const TRANSCRIPT_RENDERER_META = {
-  builtin: { host: false, labelKey: "set.transcriptBuiltin" },
-  host: { host: true, labelKey: "set.transcriptHost" },
-} as const satisfies Record<TranscriptRenderer, { readonly host: boolean; readonly labelKey: string }>;
-
 /** 内置快捷预设：每行「标题::提示词」。 */
 export const sidekickSettings = defineSettings({
   id: "bytheway-settings",
   scope: "host",
-  version: 7,
+  version: 8,
   schema: z.object({
     // 新线程默认模型；Mode/Thinking/Features 跟随主会话或 provider 默认。
     defaultModel: z.string().default("follow"),
     // 按 provider/model 记住用户实际使用过的 Mode、思考档与 Features。
     rememberModelConfig: z.boolean().default(true),
-
-    // 镜像 Paseo「聊天显示」；非 full 时折叠连续工具调用。
-    chatDisplay: z.enum(CHAT_DISPLAYS).default("collapseTurns"),
-
-    // 会话模式：builtin 用插件自己的 transcript + 输入框；host 用宿主 <AgentChat> 的会话 + 输入框。
-    transcriptRenderer: z.enum(TRANSCRIPT_RENDERERS).default("builtin"),
 
     // 上下文
     snapshotDepth: z.number().int().min(0).max(50).default(6),
@@ -66,12 +47,6 @@ export const sidekickSettings = defineSettings({
       if (fromVersion < 4 && next.rememberModelConfig === undefined) {
         next = { ...next, rememberModelConfig: true };
       }
-      if (fromVersion < 5 && next.chatDisplay === undefined) {
-        next = { ...next, chatDisplay: "collapseTurns" };
-      }
-      if (fromVersion < 7 && next.transcriptRenderer === undefined) {
-        next = { ...next, transcriptRenderer: "builtin" };
-      }
       if (fromVersion < 6) {
         if (next.busySendBehavior === undefined) {
           next = { ...next, busySendBehavior: "queue" };
@@ -82,6 +57,14 @@ export const sidekickSettings = defineSettings({
         if (next.notifyOnPermission === undefined) {
           next = { ...next, notifyOnPermission: true };
         }
+      }
+      if (fromVersion < 8) {
+        const {
+          chatDisplay: _chatDisplay,
+          transcriptRenderer: _transcriptRenderer,
+          ...rest
+        } = next;
+        next = rest;
       }
       return next;
     }
