@@ -70,7 +70,6 @@ import {
 } from "./panel-focus";
 import { useKeyboardInset } from "./use-keyboard-inset";
 import { openSidekickSettings } from "./ui-registration";
-import { useThreadStream } from "./live/store";
 import { SubagentPill } from "./subagents/SubagentPill";
 import type { SubagentRow } from "./subagents/model";
 import { useSidekickSubagents } from "./subagents/use-subagents";
@@ -370,18 +369,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     threadStatuses[thread.id] ?? (thread.state === "open" ? "idle" : "closed");
   const agentRunning = selected ? statusOf(selected) === "running" : false;
 
-  const streamAgentId = selected && selected.state === "open" ? selected.agentId : null;
-  const stream = useThreadStream(streamAgentId);
-  const subagents = useSidekickSubagents(
-    selected?.agentId ?? null,
-    stream.state.items,
-    selected?.provider ?? null,
-  );
-  const turn = stream.state.turn;
-  const busy = turn.status === "running";
-  /** 权威忙碌态：流状态与服务端列表任一为运行中即认为在跑。 */
-  const running = busy || agentRunning;
-  const connection = stream.state.connection;
+  const subagents = useSidekickSubagents(selected?.agentId ?? null);
+  const running = agentRunning;
 
   const openSubagentRow = useCallback(
     (row: SubagentRow) => {
@@ -426,13 +415,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       toast.show(t.settingsFallbackHint, { variant: "info" });
     }
   }, [t, toast]);
-
-  // turn 结束后刷新一次，让状态圆点尽快更新
-  useEffect(() => {
-    if (turn.status === "completed" || turn.status === "failed" || turn.status === "canceled") {
-      void refresh();
-    }
-  }, [turn.status, refresh]);
 
   /* ---------------- 输入区状态 ---------------- */
 
@@ -1098,7 +1080,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       }
       if (stopped) {
         toast.show(t.stoppedToast, { variant: "success" });
-        void stream.refetch();
+        await refresh();
       } else {
         setStopHint(t.stopIneffective);
       }
@@ -1107,7 +1089,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     } finally {
       setStopping(false);
     }
-  }, [selected, stopping, cancelRpc, paseo, toast, stream, t, experimentalCancel]);
+  }, [selected, stopping, cancelRpc, paseo, toast, refresh, t, experimentalCancel]);
 
   const stopBackgroundWork = useCallback(async () => {
     if (!selected || stoppingBackground) return;
@@ -1405,19 +1387,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     }
   };
 
-  const connectionMeta = useMemo(() => {
-    switch (connection) {
-      case "live":
-        return { color: theme.colors.statusSuccess, label: t.connLive };
-      case "restored":
-        return { color: theme.colors.statusWarning, label: t.connRestored };
-      case "error":
-        return { color: theme.colors.statusDanger, label: t.connError };
-      default:
-        return { color: theme.colors.foregroundMuted, label: t.connConnecting };
-    }
-  }, [connection, theme, t]);
-
   const tabThreads = useMemo(() => {
     const max = compact || headerWidth < 500 ? 1 : 2;
     // tab 行只展示 open 线程；已归档（stopped）的从「更多会话」进
@@ -1641,15 +1610,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
             }}
           />
           <View style={{ flex: 1, minWidth: 8 }} />
-          {connection !== "live" ? (
-            <View
-              accessibilityLabel={connectionMeta.label}
-              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-            >
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: connectionMeta.color }} />
-              {!compact && showHeaderActions ? <Text style={styles.muted}>{connectionMeta.label}</Text> : null}
-            </View>
-          ) : null}
           {showHeaderActions ? (
             <>
               <Pressable
@@ -2049,7 +2009,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               })
             : null}
           <View style={{ flex: 1, minWidth: 4 }} />
-          {running && streamAgentId ? (
+          {running ? (
             <TooltipIconButton
               theme={theme}
               label={t.stop}
