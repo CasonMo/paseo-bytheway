@@ -57,8 +57,8 @@ Each side thread is backed by a temporary agent in the same workspace:
 - The threads dropdown can copy a thread's agent id to the clipboard (for handing the
   agent to another tool);
 - Each thread tab has a ✕ that archives that thread in one click;
-- The thread transcript starts with the original user prompt, reconstructed from
-  the initial side-agent message so long threads do not lose the question;
+- In the built-in transcript, the thread starts with the original user prompt, reconstructed
+  from the initial side-agent message so long threads do not lose the question;
 - The top-right Issue action opens this repository's GitHub issue form in your system
   browser only when you click it; icon-only controls show hover tooltips on desktop;
 - On desktop the panel composer sends with Enter and inserts a newline with Shift+Enter
@@ -76,6 +76,11 @@ Each side thread is backed by a temporary agent in the same workspace:
   Send); pressing Enter queues the new message until the current answer finishes by
   default (a toast confirms), and Settings can switch to interrupting the current answer;
 - Assistant text uses the host Markdown renderer, falling back to plain streamed text when the host renderer is unavailable; the UI language follows the Paseo app language;
+- With Conversation renderer set to Host timeline, the selected side thread is rendered by
+  Paseo's own `AgentChat`, so Gen-UI blocks and every host timeline renderer (tool cards,
+  diffs, approvals, attachment previews) match the agent tab. The plugin shell (thread tabs,
+  composer, model/thinking controls, attachments, Subagent pill) stays the same; older hosts
+  without `AgentChat` automatically keep the built-in transcript;
 - The panel shows a banner when a newer plugin version is available on GitHub main, including
   the required Paseo version (apply with `paseo plugin update paseo-bytheway` in a terminal).
 
@@ -94,6 +99,11 @@ Settings → Plugins → ByTheWay 侧聊:
   Collapse tool calls folds consecutive calls in the same turn; Collapse turns folds the
   completed turn's work into one summary row and keeps the final reply, leaving the running
   turn open. Both expand to individual calls; set the same value manually in Paseo's Chat display
+- Conversation renderer (Built-in / Host timeline, default Built-in): Host timeline uses
+  Paseo's `AgentChat` for the selected side thread, so Gen-UI blocks, host tool cards, diffs
+  and approvals render exactly as in the agent tab; Built-in keeps the plugin transcript with
+  collapsible turns, the message footer, and jump-to-latest. Hosts without `AgentChat` fall
+  back to Built-in
 - Attach side agents to the main session as children
 - AI thread titles and the title-generation model
 - Send while running: queue (default) / interrupt
@@ -163,6 +173,15 @@ clients, the composer lifts above the on-screen keyboard while it is open.
 - Model memory uses effective values. If a stored Mode, thinking level, or Feature no longer
   exists for the current provider/model, it falls back to the current default instead of
   blocking the send.
+- Host timeline rendering follows the host transcript: the plugin's own message footer,
+  turn separator, jump-to-latest button, running status row, and inline permission banner
+  are replaced by Paseo's presentation (approvals are answered directly in the host chat).
+- In Host timeline mode the first row is the host's timeline entry as stored. A normal side
+  thread starts with the plain user message; continuation/rebuild wrapper text is not
+  stripped by the plugin, unlike the built-in transcript.
+- In Host timeline mode the panel still subscribes to the side-agent timeline for thread
+  status, running/stop state, and the Subagent pill; the conversation itself is rendered by
+  the host from the same local daemon timeline and is not sent anywhere else.
 - Non-image attachments are referenced by local path: the side agent needs its file-reading
   tools to open them (read-only modes can still read). Attachment picking and clipboard paste
   require the desktop (web) client; mobile clients send text as before. Bubble echo only covers

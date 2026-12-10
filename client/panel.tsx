@@ -17,7 +17,7 @@ import {
 } from "../shared/contracts";
 import { PLUGIN_VERSION } from "../shared/meta";
 import { modelConfigKey, resolveRememberedModelConfig } from "../shared/model-configs";
-import { sidekickSettings } from "../shared/settings";
+import { sidekickSettings, TRANSCRIPT_RENDERER_META } from "../shared/settings";
 import {
   resolveThinkingRequest,
   thinkingChoiceForModelTarget,
@@ -34,6 +34,7 @@ import {
   type ProviderModeLike,
 } from "../shared/controls";
 import {
+  AgentChat,
   copyText,
   FlatList,
   Icon,
@@ -135,6 +136,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const paseo = usePaseo();
   const toast = useToast();
   const compact = layout.compact;
+  /** 宿主 <AgentChat>（Paseo 0.20.x+）：有它且设置选了「宿主时间线」时，会话交给宿主渲染。 */
+  const HostAgentChat = typeof AgentChat === "function" ? AgentChat : null;
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const keyboardInset = useKeyboardInset(rootRef);
 
@@ -151,6 +154,12 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const experimentalCancel = settingsState.status === "ready" ? settingsState.values.experimentalCancel : true;
   const chatDisplay =
     settingsState.status === "ready" ? settingsState.values.chatDisplay : "collapseTurns";
+  const transcriptRenderer =
+    settingsState.status === "ready" ? settingsState.values.transcriptRenderer : "builtin";
+  const isHostTranscript =
+    HostAgentChat !== null &&
+    TRANSCRIPT_RENDERER_META[transcriptRenderer].host;
+  const HostChat = isHostTranscript ? HostAgentChat : null;
   const rememberModelConfig =
     settingsState.status === "ready" ? settingsState.values.rememberModelConfig : true;
   const locale = useLocale();
@@ -2002,6 +2011,15 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               {t.stoppedThreadHint}
             </Text>
           </View>
+        ) : HostChat ? (
+          <View style={{ flex: 1, minHeight: 0 }}>
+            <HostChat
+              key={selected.agentId}
+              agentId={selected.agentId}
+              hostId={host.id}
+              composer={false}
+            />
+          </View>
         ) : (
           <View style={{ flex: 1 }}>
             <FlatList<(typeof items)[number]>
@@ -2103,7 +2121,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       </View>
 
       {/* Permission banner */}
-      {stream.state.permissions.length > 0 && streamAgentId ? (
+      {!isHostTranscript && stream.state.permissions.length > 0 && streamAgentId ? (
         <View style={{ paddingHorizontal: compact ? 10 : 12, paddingBottom: 4 }}>
           <PermissionBanner
             key={stream.state.permissions[0].id}

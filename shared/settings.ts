@@ -4,11 +4,21 @@ import { z } from "zod";
 export const CHAT_DISPLAYS = ["full", "collapseToolCalls", "collapseTurns"] as const;
 export type ChatDisplay = (typeof CHAT_DISPLAYS)[number];
 
+/** 会话由谁渲染：插件自绘（默认）或宿主时间线（支持 Gen-UI 等宿主渲染器）。 */
+export const TRANSCRIPT_RENDERERS = ["builtin", "host"] as const;
+export type TranscriptRenderer = (typeof TRANSCRIPT_RENDERERS)[number];
+
+/** 每种会话渲染方式的共享元数据；新增枚举值时必须同步补全。 */
+export const TRANSCRIPT_RENDERER_META = {
+  builtin: { host: false, labelKey: "set.transcriptBuiltin" },
+  host: { host: true, labelKey: "set.transcriptHost" },
+} as const satisfies Record<TranscriptRenderer, { readonly host: boolean; readonly labelKey: string }>;
+
 /** 内置快捷预设：每行「标题::提示词」。 */
 export const sidekickSettings = defineSettings({
   id: "bytheway-settings",
   scope: "host",
-  version: 6,
+  version: 7,
   schema: z.object({
     // 新线程默认模型；Mode/Thinking/Features 跟随主会话或 provider 默认。
     defaultModel: z.string().default("follow"),
@@ -17,6 +27,9 @@ export const sidekickSettings = defineSettings({
 
     // 镜像 Paseo「聊天显示」；非 full 时折叠连续工具调用。
     chatDisplay: z.enum(CHAT_DISPLAYS).default("collapseTurns"),
+
+    // 会话渲染：builtin 用插件自己的 transcript；host 用宿主 <AgentChat>，Gen-UI / 工具卡片 / 审批跟宿主一致。
+    transcriptRenderer: z.enum(TRANSCRIPT_RENDERERS).default("builtin"),
 
     // 上下文
     snapshotDepth: z.number().int().min(0).max(50).default(6),
@@ -55,6 +68,9 @@ export const sidekickSettings = defineSettings({
       }
       if (fromVersion < 5 && next.chatDisplay === undefined) {
         next = { ...next, chatDisplay: "collapseTurns" };
+      }
+      if (fromVersion < 7 && next.transcriptRenderer === undefined) {
+        next = { ...next, transcriptRenderer: "builtin" };
       }
       if (fromVersion < 6) {
         if (next.busySendBehavior === undefined) {

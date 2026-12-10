@@ -7,6 +7,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 
 - **实时执行流**：侧聊 agent 的流式文本、思考、工具调用、待办、turn 状态与用量实时直播（不轮询）。
 - **聊天显示**：设置中镜像 Paseo「聊天显示」三档（完整 / 折叠工具调用 / 折叠轮次）；「折叠工具调用」合并连续工具调用，「折叠轮次」把已完成轮次的工作折成一行并保留最后回复（运行中的轮次不折），点开逐个查看。Paseo 未把该 App 设置暴露给插件，需在两边手动选择相同档位。
+- **会话渲染**：设置中可选「内置（插件）」或「宿主时间线（Gen-UI）」。宿主模式用 Paseo 自己的 `AgentChat` 渲染当前侧聊线程，Gen-UI 的 `ui` 块、宿主工具卡片、diff 和审批与 agent tab 一致；线程 tab、输入器、模型/思考/附件/Subagent 等插件外壳保持不变。内置模式保留插件的「最初提问」回显与消息底栏；宿主模式按宿主 transcript 原样呈现。默认「内置」保持原有行为；宿主不提供 `AgentChat` 时自动回退。
 - **实时线程目录**：订阅 Paseo 的 agent_update 实时刷新线程状态；列表元数据每 60 秒兜底刷新，服务端一次 `agents.list` 批量映射，不再逐线程 refresh；workspace badge 用共享客户端订阅，不再轮询 `threadsSummary`。
 - **线程化**：`/btw` 续聊、`/btw-new` 新开；新线程默认继承主会话原有 Mode/思考/Features；`/fork` 克隆当前会话。
 - **Subagent 管理**：当前侧聊 agent 派生的 Paseo 子 agent 与 provider 原生 subagent 统一显示在输入框上方的浮动胶囊里；没有 subagent 时整块隐藏，有运行中的 subagent 时显示实时数量。点开可查看状态、打开详情、分离或归档 Paseo 子 agent，并可批量归档已完成项；provider 原生 subagent 仅支持查看。
@@ -24,7 +25,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 - **模型配置记忆**：默认开启。按 `provider/model` 记住用户实际使用过的 Mode、思考档和 Features；下次选到同一模型自动恢复，不同模型互不影响。可在设置中关闭。以「发送/重建成功后实际生效的值」为准，选择「跟随主会话」不会套用模型记忆。
 - **Provider 原生控制**：不再用 Chat/Build 归组，而是动态读取 Paseo 的 modes、thinkingOptions 和 features。Codex、Claude、OpenCode、Pi、Qoder 等 provider 返回什么，侧聊就显示什么；没有对应能力的 provider 自动隐藏控件。宽度够时控件平铺在输入框内底排，宽度不够时只保留模型和发送，点模型打开“模型与运行设置”弹层。
 - **思考模式**：输入区「思考」按钮默认跟随主会话；同模型时继承主会话当前思考档，换模型时使用目标模型默认档。已有线程原地切换，subagent ID 不变。
-- **体验**：AI 线程标题（可配置标题模型）、手动重命名、线程标签 ✕ 一键关闭归档、线程列表一键复制 Agent ID、状态圆点、Tab 线程切换、会话顶部显示最初提问，智能贴底滚动（跟随流式输出；上翻即停，滚回底部附近或点「回到底部」恢复）、右上角「提 Issue / 提功能」、界面语言跟随 Paseo App、宿主 Markdown 正文（宿主不可用时自动降级为纯文本，保证回复可见）、更新横幅；桌面端输入框 Enter 发送、Shift+Enter 换行（与 Paseo 主输入框一致）。
+- **体验**：AI 线程标题（可配置标题模型）、手动重命名、线程标签 ✕ 一键关闭归档、线程列表一键复制 Agent ID、状态圆点、Tab 线程切换、内置渲染下会话顶部显示最初提问，智能贴底滚动（跟随流式输出；上翻即停，滚回底部附近或点「回到底部」恢复）、右上角「提 Issue / 提功能」、界面语言跟随 Paseo App、宿主 Markdown 正文（宿主不可用时自动降级为纯文本，保证回复可见）、更新横幅；桌面端输入框 Enter 发送、Shift+Enter 换行（与 Paseo 主输入框一致）。
 - **响应式 UI**：顶栏优先展示 agent 标签和加号，宽度不够时把打开标签、会话列表、Issue 和设置收进“…”菜单；图标按钮支持 hover tooltip；最终 assistant 消息底部提供复制、统计和本轮耗时。历史轮次没有逐轮耗时/用量，只显示复制。
 
 ## 命令
