@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { useTranslation } from "@getpaseo/plugin/client";
 import { messages } from "./messages";
 
-export type { PluginMessage } from "@getpaseo/plugin/client";
 export { messages };
 
 export interface UIStrings {

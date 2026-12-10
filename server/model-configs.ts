@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -6,9 +6,9 @@ import {
   sanitizeRememberedModelConfig,
   sanitizeRememberedModelConfigMap,
   upsertRememberedModelConfig,
-  type RememberedModelConfig,
   type RememberedModelConfigMap,
 } from "../shared/model-configs";
+import { createJsonStore } from "./json-store";
 
 interface PersistedState {
   version: 1;
@@ -17,11 +17,9 @@ interface PersistedState {
 
 const dir = join(homedir(), ".paseo", "plugin-data", "paseo-bytheway");
 const file = join(dir, "model-configs.json");
-const SAVE_DEBOUNCE_MS = 300;
 
 let records: RememberedModelConfigMap = {};
 let loadedPromise: Promise<void> | null = null;
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function ensureLoaded(): Promise<void> {
   loadedPromise ??= (async () => {
@@ -67,27 +65,11 @@ function snapshot(): PersistedState {
   return { version: 1, configs: records };
 }
 
-function scheduleSave(): void {
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    void flushSave();
-  }, SAVE_DEBOUNCE_MS);
-}
+const store = createJsonStore(file, snapshot, "model configs");
+const scheduleSave = store.scheduleSave;
 
 export async function flushSave(): Promise<void> {
   if (!loadedPromise) return;
   await loadedPromise;
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-  }
-  try {
-    await mkdir(dir, { recursive: true });
-    const tmp = `${file}.tmp`;
-    await writeFile(tmp, JSON.stringify(snapshot()), "utf8");
-    await rename(tmp, file);
-  } catch (error) {
-    console.error("[bytheway] failed to persist model configs", error);
-  }
+  await store.flushSave();
 }

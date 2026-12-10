@@ -4,12 +4,9 @@ import { SidekickWorkspaceBadge } from "./entrypoints";
 import { messages } from "./messages";
 import { requestNewThread, requestThreadFocus } from "./panel-focus";
 import { SidekickPanel } from "./panel";
+import { newRequestId } from "./request-id";
 import { disposeSidekickCounts } from "./sidekick-counts";
 import { SidekickSettingsScreen } from "./settings-screen";
-
-function newRequestId(): string {
-  return `skreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-}
 
 let client: PluginClientContext | null = null;
 

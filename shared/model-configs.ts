@@ -38,6 +38,14 @@ export function modelConfigKey(provider: string, model: string): string | null {
   return `${normalizedProvider}/${normalizedModel}`;
 }
 
+/** 解析 "provider/model"（provider 恒为第一段，兼容模型 id 含 "/"）。 */
+export function splitModel(value: string): { provider: string | null; model: string } {
+  const slash = value.indexOf("/");
+  return slash > 0
+    ? { provider: value.slice(0, slash), model: value.slice(slash + 1) }
+    : { provider: null, model: value };
+}
+
 export function sanitizeFeatureValues(
   values: unknown,
 ): Record<string, boolean | string> {

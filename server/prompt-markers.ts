@@ -1,4 +1,4 @@
-/** Internal prompt-wrapper markers shared by the daemon-side prompt builder and client renderer. */
+/** 侧聊 systemPrompt / 附件文本的固定标记。 */
 export const PROMPT_MARKERS = {
   mainSnapshot: "以下为主会话的最近上下文快照",
   mainIncrement: "以下为主会话的新进展",

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Icon, ScrollView, useToast } from "../host-ui";
 import { useT, type UIStrings } from "../i18n";
+import { messageOf } from "../errors";
 import { TooltipIconButton } from "../tooltip-icon-button";
 import type { SubagentBucket, SubagentRow, SubagentSummary } from "./model";
 
@@ -17,10 +18,6 @@ export interface SubagentPillProps {
   onArchivePaseo: (agentId: string) => Promise<void>;
   onDetachPaseo: (agentId: string) => Promise<void>;
   onArchiveFinished: () => Promise<unknown>;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function pillLabel(summary: SubagentSummary, t: UIStrings): string {

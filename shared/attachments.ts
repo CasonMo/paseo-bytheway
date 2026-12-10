@@ -19,26 +19,10 @@ export interface OutgoingImage {
   mimeType: string;
 }
 
-export interface OutgoingFile {
-  fileName: string;
-  mimeType: string;
-  data: string;
-}
-
-export function splitUserAttachments(list: readonly UserAttachment[]): {
-  images: OutgoingImage[];
-  files: OutgoingFile[];
-} {
-  const images: OutgoingImage[] = [];
-  const files: OutgoingFile[] = [];
-  for (const item of list) {
-    if (item.kind === "image") {
-      images.push({ data: item.data, mimeType: item.mimeType });
-    } else {
-      files.push({ fileName: item.fileName, mimeType: item.mimeType, data: item.data });
-    }
-  }
-  return { images, files };
+export function splitImages(list: readonly UserAttachment[]): OutgoingImage[] {
+  return list
+    .filter((item) => item.kind === "image")
+    .map((item) => ({ data: item.data, mimeType: item.mimeType }));
 }
 
 /** 纯附件消息的兜底提问文本（用于时间线回显与线程标题）。 */

@@ -8,7 +8,7 @@ export const sidekickSettings = defineSettings({
   version: 8,
   schema: z.object({
     // 新线程默认模型；Mode/Thinking/Features 跟随主会话或 provider 默认。
-    defaultModel: z.string().default("follow"),
+    defaultModel: z.string().max(200).default("follow"),
     // 按 provider/model 记住用户实际使用过的 Mode、思考档与 Features。
     rememberModelConfig: z.boolean().default(true),
 
@@ -20,7 +20,7 @@ export const sidekickSettings = defineSettings({
     // 线程行为
     attachToMain: z.boolean().default(true),
     aiTitles: z.boolean().default(true),
-    titleModel: z.string().default("follow"),
+    titleModel: z.string().max(200).default("follow"),
     busySendBehavior: z.enum(["queue", "interrupt"]).default("queue"),
     notifyOnFinish: z.boolean().default(true),
     notifyOnPermission: z.boolean().default(true),

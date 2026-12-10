@@ -36,4 +36,13 @@ describe("sidekick settings", () => {
     expect(migrated).not.toHaveProperty("transcriptRenderer");
     expect(migrated).toMatchObject({ defaultModel: "follow" });
   });
+
+  it("clamps model override strings", () => {
+    expect(
+      sidekickSettings.schema.safeParse({ defaultModel: "x".repeat(201) }).success,
+    ).toBe(false);
+    expect(
+      sidekickSettings.schema.safeParse({ titleModel: "x".repeat(201) }).success,
+    ).toBe(false);
+  });
 });

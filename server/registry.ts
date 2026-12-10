@@ -1,7 +1,8 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ThreadRecord } from "../shared/types";
+import { createJsonStore } from "./json-store";
 
 /**
  * 线程注册表：只持久化线程元数据（不存 Q&A 正文）。
@@ -17,14 +18,12 @@ interface PersistedState {
 
 const dir = join(homedir(), ".paseo", "plugin-data", "paseo-bytheway");
 const file = join(dir, "threads.json");
-const SAVE_DEBOUNCE_MS = 300;
 const MAX_REQUEST_IDS = 50;
 
 const threads = new Map<string, ThreadRecord>();
 const requestIds = new Map<string, string>();
 
 let loadedPromise: Promise<void> | null = null;
-let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let idSeq = 0;
 
 export function ensureLoaded(): Promise<void> {
@@ -65,28 +64,9 @@ function snapshot(): PersistedState {
   };
 }
 
-export function scheduleSave(): void {
-  if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    void flushSave();
-  }, SAVE_DEBOUNCE_MS);
-}
-
-export async function flushSave(): Promise<void> {
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-  }
-  try {
-    await mkdir(dir, { recursive: true });
-    const tmp = `${file}.tmp`;
-    await writeFile(tmp, JSON.stringify(snapshot()), "utf8");
-    await rename(tmp, file);
-  } catch (error) {
-    console.error("[bytheway] failed to persist registry", error);
-  }
-}
+const store = createJsonStore(file, snapshot, "registry");
+export const scheduleSave = store.scheduleSave;
+export const flushSave = store.flushSave;
 
 export function newThreadId(): string {
   idSeq += 1;

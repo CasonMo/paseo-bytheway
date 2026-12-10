@@ -18,7 +18,6 @@ export function OverlaySheet({
   onClose: () => void;
   title: string;
   theme: PluginTheme;
-  compact?: boolean;
   children: ReactNode;
 }) {
   const t = useT();

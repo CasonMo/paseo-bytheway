@@ -93,6 +93,17 @@ export function sameFeatureValues(
   return true;
 }
 
+/** 只保留 RPC 输入允许的标量功能值。 */
+export function scalarFeatureValues(
+  values: Record<string, unknown>,
+): Record<string, boolean | string> {
+  const output: Record<string, boolean | string> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (typeof value === "boolean" || typeof value === "string") output[key] = value;
+  }
+  return output;
+}
+
 export function inheritedProviderModeId(
   provider: string,
   model: string,
