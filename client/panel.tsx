@@ -136,7 +136,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const paseo = usePaseo();
   const toast = useToast();
   const compact = layout.compact;
-  /** 宿主 <AgentChat>（Paseo 0.20.x+）：有它且设置选了「宿主时间线」时，会话交给宿主渲染。 */
+  /** 宿主 <AgentChat>（Paseo 0.20.x+）：有它且设置选了 AgentChat 模式时，会话和输入框都交给宿主。 */
   const HostAgentChat = typeof AgentChat === "function" ? AgentChat : null;
   const rootRef = useRef<ComponentRef<typeof View>>(null);
   const keyboardInset = useKeyboardInset(rootRef);
@@ -156,10 +156,9 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     settingsState.status === "ready" ? settingsState.values.chatDisplay : "collapseTurns";
   const transcriptRenderer =
     settingsState.status === "ready" ? settingsState.values.transcriptRenderer : "builtin";
-  const isHostTranscript =
+  const isAgentChatMode =
     HostAgentChat !== null &&
     TRANSCRIPT_RENDERER_META[transcriptRenderer].host;
-  const HostChat = isHostTranscript ? HostAgentChat : null;
   const rememberModelConfig =
     settingsState.status === "ready" ? settingsState.values.rememberModelConfig : true;
   const locale = useLocale();
@@ -374,6 +373,11 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     () => threads.find((thread) => thread.id === selectedId) ?? null,
     [threads, selectedId],
   );
+  const AgentChatView =
+    isAgentChatMode && HostAgentChat !== null && selected?.state === "open"
+      ? HostAgentChat
+      : null;
+  const agentChatActive = AgentChatView !== null;
   const composerSelector = useMemo(
     () => ({ agentId: selected?.agentId ?? "" }),
     [selected?.agentId],
@@ -2011,9 +2015,9 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               {t.stoppedThreadHint}
             </Text>
           </View>
-        ) : HostChat ? (
+        ) : AgentChatView ? (
           <View style={{ flex: 1, minHeight: 0 }}>
-            <HostChat
+            <AgentChatView
               key={selected.agentId}
               agentId={selected.agentId}
               hostId={host.id}
@@ -2120,7 +2124,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       </View>
 
       {/* Permission banner */}
-      {!isHostTranscript && stream.state.permissions.length > 0 && streamAgentId ? (
+      {!agentChatActive && stream.state.permissions.length > 0 && streamAgentId ? (
         <View style={{ paddingHorizontal: compact ? 10 : 12, paddingBottom: 4 }}>
           <PermissionBanner
             key={stream.state.permissions[0].id}
@@ -2134,7 +2138,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       ) : null}
 
       {/* Composer: in full host mode Paseo's AgentChat owns the composer and pills. */}
-      {isHostTranscript && selected?.state === "open" ? null : (
+      {agentChatActive ? null : (
       <View style={styles.composer}>
         {backgroundWork.length > 0 ? (
           <View

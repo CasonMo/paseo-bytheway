@@ -177,8 +177,9 @@ clients, the composer lifts above the on-screen keyboard while it is open.
   blocking the send.
 - AgentChat mode follows the host transcript: the plugin's own message footer, turn separator,
   jump-to-latest button, running status row, inline permission banner, composer, and
-  Subagent/background/main-session pills are replaced by Paseo's presentation or hidden
-  (approvals are answered directly in the host chat).
+  Subagent/background/main-session pills are replaced by Paseo's presentation or hidden.
+  The plugin's permission policy and timeouts still apply; when that policy allows asking,
+  approvals are answered in the host chat.
 - In AgentChat mode the first row is the host's timeline entry as stored. A normal side
   thread starts with the plain user message; continuation/rebuild wrapper text is not
   stripped by the plugin, unlike the built-in transcript.
@@ -188,7 +189,9 @@ clients, the composer lifts above the on-screen keyboard while it is open.
 - AgentChat mode bypasses the plugin's send path: the host composer sends directly to the
   selected side agent, so the plugin's Send while running setting, model-config memory,
   attachment upload/echo/preview, experimental cancel, and the Subagent/background/main-session
-  pills do not apply. Paseo's own queue, stop, attachment, and approval behavior applies.
+  pills do not apply. Paseo's own queue, stop, and attachment behavior applies; the plugin's
+  permission policy and timeouts still apply, with approvals shown in the host chat when
+  asking is allowed.
 - Non-image attachments are referenced by local path: the side agent needs its file-reading
   tools to open them (read-only modes can still read). Attachment picking and clipboard paste
   require the desktop (web) client; mobile clients send text as before. Bubble echo only covers

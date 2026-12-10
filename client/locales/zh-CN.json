@@ -202,7 +202,7 @@
     "chatDisplayCollapseTools": "折叠工具调用",
     "chatDisplayCollapseTurns": "折叠轮次",
     "transcriptRenderer": "会话模式",
-    "transcriptRendererHint": "内置保留插件的 transcript 和输入框（折叠轮次、消息底栏、附件、Subagent 胶囊）。AgentChat 使用 Paseo 自己的会话和输入框，Gen-UI 块、宿主工具卡片、diff、审批都与 agent tab 一致；新线程和已停止线程仍使用内置输入框。",
+    "transcriptRendererHint": "内置保留插件的 transcript 和输入框（折叠轮次、消息底栏、附件、Subagent 胶囊）。AgentChat 使用 Paseo 自己的会话和输入框，Gen-UI 块、宿主工具卡片、diff、审批都与 agent tab 一致；新线程和已停止线程仍使用内置输入框。AgentChat 会绕过插件的排队发送、模型配置记忆、附件上传/回显和实验性取消；插件权限策略与超时仍生效，审批在宿主会话内完成。",
     "transcriptBuiltin": "内置（插件）",
     "transcriptHost": "AgentChat（宿主）",
     "threads": "线程",
