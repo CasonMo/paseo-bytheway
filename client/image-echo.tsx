@@ -1,7 +1,8 @@
 import type { PluginTimelineItemProps } from "@getpaseo/plugin/client";
-import { Image, Platform, Text, View } from "react-native";
+import { Image, Platform, Pressable, Text, View } from "react-native";
 import type { PendingAttachment } from "./panel/types";
 import { useT } from "./i18n";
+import { openImagePreview } from "./image-preview";
 import {
   IMAGE_ECHO_MAX_DATA_CHARS,
   IMAGE_ECHO_MAX_IMAGES,
@@ -75,48 +76,68 @@ export async function buildImageEcho(
   return echoed.length > 0 ? { images: echoed } : null;
 }
 
-export function ImageEchoItem({ theme, item }: PluginTimelineItemProps<ImageEchoData>) {
+export function ImageEchoItem({ theme, item, agentId }: PluginTimelineItemProps<ImageEchoData>) {
   const t = useT();
   return (
-    <View style={{ gap: 6, marginVertical: 4 }}>
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
-        {t.imageEchoLabel}
-      </Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        {item.data.images.map((image) => (
-          <View key={`${image.fileName}:${image.dataUrl?.length ?? 0}`} style={{ gap: 3 }}>
-            {image.dataUrl ? (
-              <Image
-                source={{ uri: image.dataUrl }}
-                resizeMode="contain"
-                style={{
-                  width: 220,
-                  height: 150,
-                  borderRadius: 8,
-                  backgroundColor: theme.colors.surface1,
-                }}
-              />
-            ) : (
-              <View
-                style={{
-                  width: 220,
-                  height: 48,
-                  borderRadius: 8,
-                  justifyContent: "center",
-                  paddingHorizontal: 10,
-                  backgroundColor: theme.colors.surface1,
-                }}
-              >
-                <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12 }}>
-                  {image.fileName}
-                </Text>
-              </View>
-            )}
-            <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 10 }}>
-              {image.fileName}
-            </Text>
-          </View>
-        ))}
+    <View style={{ width: "100%", alignItems: "flex-end", marginVertical: 4 }}>
+      <View
+        style={{
+          maxWidth: "88%",
+          alignItems: "flex-end",
+          gap: 6,
+          paddingVertical: 6,
+          paddingHorizontal: 8,
+          borderRadius: 14,
+          backgroundColor: theme.colors.surface2,
+        }}
+      >
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+          {t.imageEchoLabel}
+        </Text>
+        <View
+          style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 6 }}
+        >
+          {item.data.images.map((image) => (
+            <View
+              key={`${image.fileName}:${image.dataUrl?.length ?? 0}`}
+              style={{ alignItems: "flex-end" }}
+            >
+              {image.dataUrl ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t.imageEchoLabel}: ${image.fileName}`}
+                  onPress={() => openImagePreview(image.dataUrl!, agentId)}
+                >
+                  <Image
+                    source={{ uri: image.dataUrl }}
+                    resizeMode="cover"
+                    style={{
+                      width: 72,
+                      height: 48,
+                      borderRadius: 6,
+                      backgroundColor: theme.colors.surface1,
+                    }}
+                  />
+                </Pressable>
+              ) : (
+                <View
+                  style={{
+                    width: 144,
+                    height: 40,
+                    borderRadius: 8,
+                    justifyContent: "center",
+                    paddingHorizontal: 10,
+                    backgroundColor: theme.colors.surface1,
+                  }}
+                >
+                  <Text numberOfLines={1} style={{ color: theme.colors.foreground, fontSize: 12 }}>
+                    {image.fileName}
+                  </Text>
+                </View>
+              )}
+            </View>
+          ))}
+        </View>
       </View>
     </View>
   );

@@ -129,6 +129,7 @@
   "queueSend": "Queue",
   "queueActionFailed": "Queue action failed: {{reason}}",
   "imageEchoLabel": "Sent image",
+  "imagePreviewTitle": "Image preview",
   "sideChatComposerAction": "Side chat",
   "sideChatBadge": "Side chats {{count}}",
   "reg": {

@@ -142,6 +142,7 @@ export interface UIStrings {
   queueSend: string;
   queueActionFailed: (reason: string) => string;
   imageEchoLabel: string;
+  imagePreviewTitle: string;
   sideChatBadge: (count: number) => string;
 
   updateBannerTitle: string;
@@ -289,6 +290,7 @@ export function useT(): UIStrings {
       queueSend: t("queueSend"),
       queueActionFailed: (reason: string) => t("queueActionFailed", { reason }),
       imageEchoLabel: t("imageEchoLabel"),
+      imagePreviewTitle: t("imagePreviewTitle"),
       sideChatBadge: (count: number) => t("sideChatBadge", { count }),
 
       updateBannerTitle: t("update.bannerTitle"),

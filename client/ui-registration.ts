@@ -9,6 +9,7 @@ import { disposeSidekickCounts } from "./sidekick-counts";
 import { SidekickSettingsScreen } from "./settings-screen";
 import { IMAGE_ECHO_KIND } from "../shared/timeline-kinds";
 import { imageEchoSchema, ImageEchoItem } from "./image-echo";
+import { registerImagePreview } from "./image-preview";
 
 let client: PluginClientContext | null = null;
 
@@ -95,6 +96,8 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
       Component: ImageEchoItem,
     }),
   );
+
+  cleanups.push(registerImagePreview(context));
 
   cleanups.push(
     context.onNotificationOpen(({ event, navigation }) => {

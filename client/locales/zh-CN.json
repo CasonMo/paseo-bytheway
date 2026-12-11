@@ -129,6 +129,7 @@
   "queueSend": "排队发送",
   "queueActionFailed": "队列操作失败：{{reason}}",
   "imageEchoLabel": "已发送图片",
+  "imagePreviewTitle": "图片预览",
   "sideChatComposerAction": "侧聊",
   "sideChatBadge": "侧聊 {{count}}",
   "reg": {

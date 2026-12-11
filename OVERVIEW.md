@@ -24,9 +24,10 @@ Each side thread is backed by a temporary agent in the same workspace:
   avoiding the host queue's batch dispatch. The queue lives in daemon memory only;
 - Paseo child agents and provider-native subagents spawned by the active side agent are
   merged into a Subagent pill above the composer; the pill is hidden when there are none;
-- Images sent from the panel also append a plugin timeline thumbnail card from the plugin
-  process, so they remain visible on every client (web/iPad) even when AgentChat does not
-  render user-message images; queued images get their echo when they are actually sent;
+- Images sent from the panel also append a small, right-aligned thumbnail bubble from the
+  plugin process, so they remain visible on every client (web/iPad) even when AgentChat does
+  not render user-message images; tapping the thumbnail opens a full-screen preview inside
+  the plugin, and queued images get their echo when they are actually sent;
 - By default the side agent is linked to the main session: it reads the latest progress
   on demand through Paseo's built-in tools. When tool injection is unavailable, the
   plugin falls back to passive sync (incremental context attached to each message);
