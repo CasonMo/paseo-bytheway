@@ -7,6 +7,7 @@ import { SidekickPanel } from "./panel";
 import { newRequestId } from "./request-id";
 import { disposeSidekickCounts } from "./sidekick-counts";
 import { SidekickSettingsScreen } from "./settings-screen";
+import { IMAGE_ECHO_KIND } from "../shared/timeline-kinds";
 import { imageEchoSchema, ImageEchoItem } from "./image-echo";
 
 let client: PluginClientContext | null = null;
@@ -88,7 +89,7 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
 
   cleanups.push(
     context.addTimelineRenderer({
-      kind: "bytheway.images",
+      kind: IMAGE_ECHO_KIND,
       version: 1,
       schema: imageEchoSchema,
       Component: ImageEchoItem,

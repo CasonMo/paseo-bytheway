@@ -43,6 +43,7 @@ import { displayThreadTitle, statusMeta, threadTitleSuffixes } from "./panel/uti
 import { useThreadList } from "./panel/use-thread-list";
 import { useModelControls } from "./panel/use-model-controls";
 import { FeatureControl } from "./panel/feature-control";
+import { IMAGE_ECHO_KIND } from "../shared/timeline-kinds";
 import { buildImageEcho } from "./image-echo";
 import {
   FeatureSheet,
@@ -526,7 +527,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
           .timeline.append({
             type: "plugin",
             id: `image_echo_${newRequestId()}`,
-            kind: "bytheway.images",
+            kind: IMAGE_ECHO_KIND,
             version: 1,
             data: imageEcho,
           })
