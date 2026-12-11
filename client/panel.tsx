@@ -1185,7 +1185,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
             placeholderTextColor={theme.colors.foregroundMuted}
             value={input}
             onChangeText={setInput}
-            onKeyPress={Platform.OS === "web" ? onComposerKeyPress : undefined}
+            onKeyPress={onComposerKeyPress}
           />
           <View
             style={styles.composerRow}
