@@ -119,6 +119,7 @@
   "toolCompleted": "完成",
   "toolFailed": "失败",
   "backgroundTasks": "后台任务 {{count}}",
+  "queuedCount": "{{count}} 条消息排队中",
   "sideChatComposerAction": "侧聊",
   "sideChatBadge": "侧聊 {{count}}",
   "reg": {
@@ -157,8 +158,8 @@
     "titleModel": "标题生成模型",
     "titleModelHint": "follow = 使用线程同款模型；或填写 provider/model（如 codex/gpt-5.5）",
     "aiTitlesHint": "创建后用 AI 生成简短标题（手动改过的标题不会被覆盖）",
-    "busySend": "运行中发送",
-    "busySendHint": "侧聊正在回答时，新消息默认排队到当前回答结束后发送；也可改为打断当前回答。",
+    "busySend": "运行中发送默认行为",
+    "busySendHint": "面板输入框：运行中 Enter 打断当前回答并发送，Shift+Enter 排队。此设置用于其它发送入口的默认行为。",
     "busyQueue": "排队",
     "busyInterrupt": "打断",
     "notifications": "通知",

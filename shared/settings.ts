@@ -20,7 +20,7 @@ export const sidekickSettings = defineSettings({
     attachToMain: z.boolean().default(true),
     aiTitles: z.boolean().default(true),
     titleModel: z.string().max(200).default("follow"),
-    busySendBehavior: z.enum(["queue", "interrupt"]).default("queue"),
+    busySendBehavior: z.enum(["queue", "interrupt"]).default("interrupt"),
     notifyOnFinish: z.boolean().default(true),
     notifyOnPermission: z.boolean().default(true),
 
@@ -48,7 +48,7 @@ export const sidekickSettings = defineSettings({
       }
       if (fromVersion < 6) {
         if (next.busySendBehavior === undefined) {
-          next = { ...next, busySendBehavior: "queue" };
+          next = { ...next, busySendBehavior: "interrupt" };
         }
         if (next.notifyOnFinish === undefined) {
           next = { ...next, notifyOnFinish: true };

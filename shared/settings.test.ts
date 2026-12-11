@@ -11,9 +11,9 @@ describe("sidekick settings", () => {
     expect(migrated).toMatchObject({ rememberModelConfig: true });
   });
 
-  it("queues busy sends and enables notifications by default", () => {
+  it("interrupts busy sends and enables notifications by default", () => {
     const values = sidekickSettings.schema.parse({});
-    expect(values.busySendBehavior).toBe("queue");
+    expect(values.busySendBehavior).toBe("interrupt");
     expect(values.notifyOnFinish).toBe(true);
     expect(values.notifyOnPermission).toBe(true);
   });
@@ -21,7 +21,7 @@ describe("sidekick settings", () => {
   it("adds busy-send and notification defaults when migrating v5 settings", () => {
     const migrated = sidekickSettings.migrate?.({ defaultModel: "follow" }, 5);
     expect(migrated).toMatchObject({
-      busySendBehavior: "queue",
+      busySendBehavior: "interrupt",
       notifyOnFinish: true,
       notifyOnPermission: true,
     });

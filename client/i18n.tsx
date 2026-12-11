@@ -131,6 +131,7 @@ export interface UIStrings {
   toolCompleted: string;
   toolFailed: string;
   backgroundTasks: (count: number) => string;
+  queuedCount: (count: number) => string;
   sideChatBadge: (count: number) => string;
 
   updateBannerTitle: string;
@@ -268,6 +269,7 @@ export function useT(): UIStrings {
       toolCompleted: t("toolCompleted"),
       toolFailed: t("toolFailed"),
       backgroundTasks: (count: number) => t("backgroundTasks", { count }),
+      queuedCount: (count: number) => t("queuedCount", { count }),
       sideChatBadge: (count: number) => t("sideChatBadge", { count }),
 
       updateBannerTitle: t("update.bannerTitle"),

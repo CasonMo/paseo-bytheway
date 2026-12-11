@@ -49,6 +49,7 @@ interface FakeState {
   cleared: string[];
   created: unknown[];
   sends: number;
+  lastSendOptions: unknown;
   failSend: boolean;
   oldStatus: "idle" | "running";
 }
@@ -117,8 +118,9 @@ function fakePaseo(state: FakeState): PaseoApi {
       if (Object.values(patch).every((value) => value === null)) state.cleared.push(id);
       return patch;
     },
-    send: async () => {
+    send: async (_text: string, options?: unknown) => {
       state.sends += 1;
+      state.lastSendOptions = options;
       if (state.failSend) throw new Error("send failed");
     },
     timeline: { refetch: async () => page },
@@ -156,6 +158,7 @@ function resetState(): FakeState {
     cleared: [],
     created: [],
     sends: 0,
+    lastSendOptions: null,
     failSend: false,
     oldStatus: "idle",
   };
@@ -269,5 +272,34 @@ describe("askThread", () => {
     const second = await askThread(client, settings, input);
     expect(state.sends).toBe(1);
     expect(second.threadId).toBe(first.threadId);
+  });
+
+  it("honors an explicit activeTurnBehavior override", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = resetState();
+    state.oldStatus = "running";
+    const client = fakePaseo(state);
+    await askThread(client, settings, {
+      mainAgentId: "main",
+      question: "interrupt",
+      mode: "ask",
+      target: { kind: "continue", threadId: "t1" },
+      activeTurnBehavior: "interrupt",
+      clientRequestId: "req-interrupt",
+    });
+    expect((state.lastSendOptions as { activeTurnBehavior?: string }).activeTurnBehavior).toBe(
+      "interrupt",
+    );
+    await askThread(client, settings, {
+      mainAgentId: "main",
+      question: "queue",
+      mode: "ask",
+      target: { kind: "continue", threadId: "t1" },
+      activeTurnBehavior: "queue",
+      clientRequestId: "req-queue",
+    });
+    expect((state.lastSendOptions as { activeTurnBehavior?: string }).activeTurnBehavior).toBe(
+      "queue",
+    );
   });
 });

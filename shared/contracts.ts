@@ -122,6 +122,8 @@ export const threadsAsk = defineRpc({
       modeId: z.string().min(1).max(200).nullable().optional(),
       thinkingOptionId: z.string().min(1).max(200).nullable().optional(),
       featureValues: featureValuesInputSchema.optional(),
+      /** 显式覆盖运行中发送行为；面板键盘 Enter/Shift+Enter 用。 */
+      activeTurnBehavior: z.enum(["queue", "interrupt"]).optional(),
       /** 换模型/模式新开线程时：接续的旧线程 agent id（新线程会读取其上下文）。 */
       continuationOf: z.string().min(1).optional(),
       clientRequestId: z.string().min(1).max(200).optional(),

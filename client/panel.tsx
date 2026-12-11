@@ -241,6 +241,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const [stopHint, setStopHint] = useState<string | null>(null);
   const [backgroundWork, setBackgroundWork] = useState<BackgroundWorkItem[]>([]);
   const [stoppingBackground, setStoppingBackground] = useState(false);
+  const [queuedCount, setQueuedCount] = useState(0);
 
   /* ---------------- 附件（仅 web） ---------------- */
 
@@ -369,6 +370,33 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   }, [paseo, selected?.agentId]);
 
   useEffect(() => {
+    if (!selected?.agentId) {
+      setQueuedCount(0);
+      return;
+    }
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+    try {
+      unsubscribe = paseo.agents.ref(selected.agentId).queue.subscribe(
+        (state) => {
+          if (active) setQueuedCount(state.items.length);
+        },
+        {
+          onError: () => {
+            if (active) setQueuedCount(0);
+          },
+        },
+      );
+    } catch {
+      setQueuedCount(0);
+    }
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [paseo, selected?.agentId]);
+
+  useEffect(() => {
     setStopHint(null);
     setSendError(null);
   }, [selectedId]);
@@ -399,7 +427,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const showRunControlsInline = composerRowWidth >= 520;
   const styles = useMemo(() => panelStyles(theme, compact), [theme, compact]);
 
-  const send = useCallback(async () => {
+  const send = useCallback(async (activeTurnBehavior?: "queue" | "interrupt") => {
     const question = input.trim();
     if ((!question && pendingAttachments.length === 0) || sending) return;
     const attachments = pendingAttachments.map(({ kind, fileName, mimeType, data }) => ({
@@ -457,6 +485,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                   }),
               continuationOf:
                 !willContinue && selected && selected.state === "open" ? selected.agentId : undefined,
+              ...(activeTurnBehavior ? { activeTurnBehavior } : {}),
               clientRequestId,
             });
       setInput("");
@@ -506,7 +535,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     t,
   ]);
 
-  // 对齐 Paseo 主输入框：web 上 Enter 发送、Shift+Enter 换行（跳过 IME 组字）
+  // 空闲时 Enter 发送、Shift+Enter 换行；运行中 Enter 打断、Shift+Enter 排队。
   const onComposerKeyPress = useCallback(
     (event: { nativeEvent: { key: string }; preventDefault?: () => void }) => {
       const native = event.nativeEvent as typeof event.nativeEvent & {
@@ -515,11 +544,19 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         keyCode?: number;
       };
       if (native.isComposing || native.keyCode === 229) return;
-      if (native.key !== "Enter" || native.shiftKey) return;
+      if (native.key !== "Enter") return;
+      const hasContent = input.trim().length > 0 || pendingAttachments.length > 0;
+      if (native.shiftKey) {
+        if (running && hasContent) {
+          event.preventDefault?.();
+          void send("queue");
+        }
+        return;
+      }
       event.preventDefault?.();
-      void send();
+      void send(running ? "interrupt" : undefined);
     },
-    [send],
+    [input, pendingAttachments.length, running, send],
   );
 
   const stop = useCallback(async () => {
@@ -961,6 +998,21 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
 
       {/* Composer */}
       <View style={styles.composer}>
+        {queuedCount > 0 ? (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 6,
+              paddingHorizontal: 2,
+            }}
+          >
+            <Icon name="List" size={11} color={theme.colors.statusWarning} />
+            <Text numberOfLines={1} style={[styles.muted, { flex: 1 }]}>
+              {t.queuedCount(queuedCount)}
+            </Text>
+          </View>
+        ) : null}
         {backgroundWork.length > 0 ? (
           <View
             style={{

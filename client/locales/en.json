@@ -119,6 +119,7 @@
   "toolCompleted": "Done",
   "toolFailed": "Failed",
   "backgroundTasks": "Background tasks {{count}}",
+  "queuedCount": "{{count}} queued",
   "sideChatComposerAction": "Side chat",
   "sideChatBadge": "Side chats {{count}}",
   "reg": {
@@ -157,8 +158,8 @@
     "titleModel": "Title generation model",
     "titleModelHint": "follow = same model as the thread; or provider/model (e.g. codex/gpt-5.5)",
     "aiTitlesHint": "Generate a short title after creation (manual renames are never overwritten)",
-    "busySend": "Send while running",
-    "busySendHint": "Queue new messages until the current answer finishes, or interrupt the current answer.",
+    "busySend": "Default send behavior while running",
+    "busySendHint": "In the panel composer, Enter interrupts the current answer and sends; Shift+Enter queues. This setting is the default for other send paths.",
     "busyQueue": "Queue",
     "busyInterrupt": "Interrupt",
     "notifications": "Notifications",

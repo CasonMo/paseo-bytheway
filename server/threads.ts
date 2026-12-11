@@ -8,7 +8,11 @@ import {
 import type { SidekickSettings } from "../shared/settings";
 import type { ThreadMode, ThreadRecord } from "../shared/types";
 import { splitModel, type EffectiveAgentConfig } from "../shared/model-configs";
-import { resolveSendBehavior, type AppliedBehavior } from "../shared/send-behavior";
+import {
+  resolveSendBehavior,
+  type AppliedBehavior,
+  type BusySendBehavior,
+} from "../shared/send-behavior";
 import { inheritedThinkingOptionId, resolveRequestedThinkingOptionId } from "../shared/thinking";
 import {
   agentFeatureValues,
@@ -133,6 +137,7 @@ export interface AskInput {
   modeId?: string | null;
   thinkingOptionId?: string | null;
   featureValues?: Record<string, unknown>;
+  activeTurnBehavior?: BusySendBehavior;
   continuationOf?: string;
   clientRequestId?: string;
 }
@@ -268,7 +273,10 @@ async function continueThread(
 
   const busy = agent.status === "running";
   // 运行中按设置排队，或打断当前回答后发送。
-  const behavior = resolveSendBehavior(busy, settings.busySendBehavior);
+  const behavior = resolveSendBehavior(
+    busy,
+    input.activeTurnBehavior ?? settings.busySendBehavior,
+  );
   if (!busy) await assertConcurrency(paseo, settings);
 
   if (input.model) {
