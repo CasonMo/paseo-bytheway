@@ -32,6 +32,9 @@ Each side thread is backed by a temporary agent in the same workspace:
 - `/btw <question>` continues the current side thread (or starts one); a bare `/btw` just
   opens the panel without creating anything; `/btw-new <question>` starts a new one, and
   a bare `/btw-new` opens a fresh thread draft so you can pick the provider/model first;
+- The `/btw` and `/btw-new` commands accept text only. Paseo does not yet pass images or
+  files from the main composer to slash commands; add them from the side-chat panel with
+  the paperclip or clipboard;
 - A command-created or continued thread is selected immediately after the panel opens or
   refreshes; it never waits for the 20-second thread-list poll;
 - The composer renders provider-native controls: Model, Thinking, Mode, and Features. Modes

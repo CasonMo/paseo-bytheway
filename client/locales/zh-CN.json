@@ -127,8 +127,8 @@
     "argFork": "[首条提示词]",
     "cmdOpenPanel": "打开 ByTheWay",
     "cmdSettings": "ByTheWay 设置",
-    "slashBtw": "侧聊：从主会话旁路提问（继续当前侧聊）",
-    "slashBtwNew": "侧聊：新开一条侧聊线程",
+    "slashBtw": "侧聊：从主会话旁路提问（继续当前侧聊；仅文本，图片请从侧聊面板添加）",
+    "slashBtwNew": "侧聊：新开一条侧聊线程（仅文本，图片请从侧聊面板添加）",
     "slashFork": "把当前会话克隆成一个新的并行会话"
   },
   "set": {

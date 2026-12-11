@@ -127,8 +127,8 @@
     "argFork": "[first prompt]",
     "cmdOpenPanel": "Open ByTheWay",
     "cmdSettings": "ByTheWay settings",
-    "slashBtw": "Side chat: ask from the main session's context (continue current thread)",
-    "slashBtwNew": "Side chat: start a new thread",
+    "slashBtw": "Side chat: ask from the main session's context (continue current thread; text only — add images from the side-chat panel)",
+    "slashBtwNew": "Side chat: start a new thread (text only — add images from the side-chat panel)",
     "slashFork": "Clone this session into a new parallel session"
   },
   "set": {
