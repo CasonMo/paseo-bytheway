@@ -384,25 +384,28 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       return;
     }
     let active = true;
+    const apply = (state: { items: Array<{ id: string; text: string; state: "queued" | "dispatching"; enqueuedAt: string }> }) => {
+      if (!active) return;
+      setQueuedMessages(
+        state.items.map((item) => ({
+          id: item.id,
+          text: item.text,
+          state: item.state,
+          enqueuedAt: item.enqueuedAt,
+        })),
+      );
+    };
+    void paseo.agents
+      .ref(selected.agentId)
+      .queue.list()
+      .then(apply)
+      .catch(() => {});
     let unsubscribe: (() => void) | null = null;
     try {
       unsubscribe = paseo.agents.ref(selected.agentId).queue.subscribe(
-        (state) => {
-          if (active) {
-            setQueuedMessages(
-              state.items.map((item) => ({
-                id: item.id,
-                text: item.text,
-                state: item.state,
-                enqueuedAt: item.enqueuedAt,
-              })),
-            );
-          }
-        },
+        apply,
         {
-          onError: () => {
-            if (active) setQueuedMessages([]);
-          },
+          onError: () => {},
         },
       );
     } catch {
@@ -1262,6 +1265,19 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                 ))
               : null}
             <View style={{ flex: 1, minWidth: 4 }} />
+            {running ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.queueSheet}
+                style={styles.composerChip}
+                onPress={() => setQueueSheetOpen(true)}
+              >
+                <Icon name="List" size={11} color={theme.colors.foregroundMuted} />
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+                  {queuedMessages.length > 0 ? String(queuedMessages.length) : t.queueSheet}
+                </Text>
+              </Pressable>
+            ) : null}
             {running && (input.trim() || pendingAttachments.length > 0) ? (
               <Pressable
                 accessibilityRole="button"
