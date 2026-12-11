@@ -159,7 +159,7 @@
     "titleModelHint": "follow = same model as the thread; or provider/model (e.g. codex/gpt-5.5)",
     "aiTitlesHint": "Generate a short title after creation (manual renames are never overwritten)",
     "busySend": "Default send behavior while running",
-    "busySendHint": "In the panel composer, Enter interrupts the current answer and sends; Shift+Enter queues. This setting is the default for other send paths.",
+    "busySendHint": "In the panel composer, Enter / Shift+Enter inserts a newline and ⌘/Ctrl+Enter sends; while running, sending interrupts the current answer by default. This setting is the default for other send paths.",
     "busyQueue": "Queue",
     "busyInterrupt": "Interrupt",
     "notifications": "Notifications",

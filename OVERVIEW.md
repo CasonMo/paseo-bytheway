@@ -64,8 +64,8 @@ Each side thread is backed by a temporary agent in the same workspace:
   snapshot is a visible `main-session-context.md` attachment in the AgentChat transcript;
 - The top-right Issue action opens this repository's GitHub issue form in your system
   browser only when you click it; icon-only controls show hover tooltips on desktop;
-- On desktop, the idle composer sends with Enter and inserts a newline with Shift+Enter;
-  while the side agent is running, Enter interrupts and sends, and Shift+Enter queues;
+- On desktop, Enter / Shift+Enter inserts a newline and ⌘/Ctrl+Enter sends; while the
+  side agent is running, sending interrupts the current answer by default;
 - **Attachments**: the paperclip button picks images or files, and on desktop you can also
   paste images/files straight from the clipboard. Images travel through Paseo's native image
   channel to the model; other files are stored under the plugin data directory and referenced
@@ -74,8 +74,8 @@ Each side thread is backed by a temporary agent in the same workspace:
   attachments-only. Sent attachments are rendered by the host AgentChat transcript.
   Picking/pasting attachments is desktop (web) only for now;
 - While a side chat is answering, the composer shows only Stop (when idle it shows only
-  Send); Enter interrupts the current answer and sends, Shift+Enter queues until the
-  answer finishes, and the composer shows the live queued-message count;
+  Send); ⌘/Ctrl+Enter sends, interrupts the current answer by default, and the composer
+  shows the live queued-message count;
 - Assistant text uses the host Markdown renderer, falling back to plain streamed text when the host renderer is unavailable; the UI language follows the Paseo app language;
 - Open side threads are rendered by Paseo's own `AgentChat`, so Gen-UI blocks, host tool
   cards, diffs, approvals and attachments match the agent tab. The plugin keeps its own
@@ -99,7 +99,7 @@ Settings → Plugins → ByTheWay 侧聊:
 - Attach side agents to the main session as children
 - AI thread titles and the title-generation model
 - Send while running default for non-composer paths: interrupt (default) / queue; the
-  composer itself uses Enter to interrupt and Shift+Enter to queue
+  composer uses ⌘/Ctrl+Enter to send and Enter/Shift+Enter for newlines
 - Finish/failure notifications and permission-wait notifications
 - Permission policy (follow the main session / ask + auto-deny timeout / auto-allow read-only / deny all)
 - Total concurrency limit and the experimental cancel switch
