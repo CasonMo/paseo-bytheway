@@ -34,6 +34,7 @@ import {
 } from "./context";
 import * as registry from "./registry";
 import * as queued from "./queue";
+import { appendImageEcho } from "./image-echo";
 import { removeThreadUploads, saveMessageAttachments } from "./uploads";
 import {
   clearThreadMetadata,
@@ -45,6 +46,7 @@ import {
   type OutgoingAttachment,
   type OutgoingTextAttachment,
 } from "./thread-spawn";
+import type { ImageEchoData } from "../shared/image-echo";
 
 export type { PaseoApi } from "./thread-metadata";
 
@@ -145,6 +147,7 @@ export interface AskInput {
   activeTurnBehavior?: BusySendBehavior;
   continuationOf?: string;
   clientRequestId?: string;
+  echoImages?: ImageEchoData;
 }
 
 export interface AskResult {
@@ -243,6 +246,7 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
     featureValues: selectedFeatureValues,
     question: input.question,
     attachments: input.attachments,
+    echoImages: input.echoImages,
     contextMode,
     seedFromAgentId: input.continuationOf ?? null,
     messageId: messageIdForRequest(input.clientRequestId),
@@ -380,6 +384,9 @@ async function continueThread(
     ...(behavior !== "send" ? { activeTurnBehavior: behavior } : {}),
   };
   await handle.send(question, sendOptions);
+  if (images.length > 0) {
+    await appendImageEcho(paseo, thread.agentId, input.echoImages, userAttachments);
+  }
 
   const after = await handle.refresh().catch(() => null);
   const updated = after?.agent ?? agent;
@@ -435,6 +442,7 @@ interface CreateThreadInput {
   featureValues: Record<string, unknown>;
   question: string;
   attachments?: UserAttachment[];
+  echoImages?: ImageEchoData;
   contextMode: ContextModeInfo;
   seedFromAgentId: string | null;
   messageId: string;
@@ -601,6 +609,9 @@ async function createThread(
     contextBriefVersion: 1,
   };
   registry.upsertThread(record);
+  if (images.length > 0) {
+    await appendImageEcho(paseo, record.agentId, input.echoImages, userAttachments);
+  }
   console.log(
     `[bytheway] thread ${threadId} created (agent ${spawned.agentId}, mode=${input.mode})`,
   );
@@ -724,6 +735,7 @@ export async function rebuildThread(
   featureValuesOverride?: Record<string, unknown>,
   userAttachments?: UserAttachment[],
   clientRequestId?: string,
+  echoImages?: ImageEchoData,
 ): Promise<{ threadId: string; agentId: string; effectiveConfig: EffectiveAgentConfig }> {
   await registry.ensureLoaded();
   if (clientRequestId) {
@@ -927,6 +939,9 @@ export async function rebuildThread(
   };
   registry.upsertThread(record);
   if (clientRequestId) registry.rememberRequestId(clientRequestId, record.id);
+  if (images.length > 0) {
+    await appendImageEcho(paseo, record.agentId, echoImages, userAttachments ?? []);
+  }
   await paseo.agents.ref(oldAgentId).archive().catch((error) => {
     console.error("[bytheway] archive replaced agent failed", message(error));
   });
@@ -981,6 +996,7 @@ export async function queueThread(
   threadId: string,
   question: string,
   attachments?: UserAttachment[],
+  echoImages?: ImageEchoData,
 ): Promise<{ id: string; position: number }> {
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
@@ -991,7 +1007,7 @@ export async function queueThread(
       "该侧聊已停止：可「重建并继续」，或用 /btw-new 新开线程",
     );
   }
-  const item = queued.enqueue(threadId, question, attachments);
+  const item = queued.enqueue(threadId, question, attachments, echoImages);
   void flushQueuedThread(paseo, settings, threadId);
   return { id: item.id, position: queued.list(threadId).length };
 }
@@ -1017,6 +1033,7 @@ export async function flushQueuedThread(
       mainAgentId: thread.mainAgentId,
       question: item.question,
       attachments: item.attachments,
+      echoImages: item.echoImages,
       mode: thread.mode,
       target: { kind: "continue", threadId },
       clientRequestId: `queue:${item.id}`,
@@ -1050,6 +1067,7 @@ export async function promoteQueuedThread(
       mainAgentId: thread.mainAgentId,
       question: item.question,
       attachments: item.attachments,
+      echoImages: item.echoImages,
       mode: thread.mode,
       target: { kind: "continue", threadId },
       activeTurnBehavior: "interrupt",

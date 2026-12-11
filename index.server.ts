@@ -150,6 +150,7 @@ export default function contribute(server: PluginServerContext) {
       input.featureValues,
       input.attachments,
       input.clientRequestId,
+      input.echoImages,
     );
     await rememberEffectiveConfig(values, result.effectiveConfig);
     return { threadId: result.threadId, agentId: result.agentId };
@@ -161,7 +162,14 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(threadsQueue, async (input, { paseo }) => {
     const values = await readSettings();
-    return queueThread(paseo, values, input.threadId, input.question, input.attachments);
+    return queueThread(
+      paseo,
+      values,
+      input.threadId,
+      input.question,
+      input.attachments,
+      input.echoImages,
+    );
   });
 
   server.handle(threadsQueueList, async (input) => {

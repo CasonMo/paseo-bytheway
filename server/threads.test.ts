@@ -51,6 +51,7 @@ interface FakeState {
   created: unknown[];
   sends: number;
   lastSendOptions: unknown;
+  echoes: unknown[];
   failSend: boolean;
   oldStatus: "idle" | "running";
 }
@@ -124,7 +125,13 @@ function fakePaseo(state: FakeState): PaseoApi {
       state.lastSendOptions = options;
       if (state.failSend) throw new Error("send failed");
     },
-    timeline: { refetch: async () => page },
+    timeline: {
+      refetch: async () => page,
+      append: async (item: unknown) => {
+        state.echoes.push(item);
+        return { item } as any;
+      },
+    },
   });
   return {
     agents: {
@@ -160,6 +167,7 @@ function resetState(): FakeState {
     created: [],
     sends: 0,
     lastSendOptions: null,
+    echoes: [],
     failSend: false,
     oldStatus: "idle",
   };
@@ -324,5 +332,100 @@ describe("askThread", () => {
     await flushQueuedThread(client, settings, "t1");
     expect(state.sends).toBe(2);
     expect(queued.list("t1")).toHaveLength(0);
+  });
+});
+
+describe("image echo", () => {
+  const image = {
+    kind: "image" as const,
+    fileName: "a.png",
+    mimeType: "image/png",
+    data: "aGVsbG8=",
+  };
+
+  it("appends a server fallback echo after a continue send", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = resetState();
+    await askThread(fakePaseo(state), settings, {
+      mainAgentId: "main",
+      question: "look",
+      attachments: [image],
+      mode: "ask",
+      target: { kind: "continue", threadId: "t1" },
+    });
+    expect(state.echoes).toHaveLength(1);
+    const item = state.echoes[0] as any;
+    expect(item.type).toBe("plugin");
+    expect(item.kind).toBe("bytheway-images");
+    expect(item.data.images[0].fileName).toBe("a.png");
+    expect(item.data.images[0].dataUrl).toContain("data:image/png;base64,");
+  });
+
+  it("uses the client-provided thumbnail when supplied", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = resetState();
+    const echoImages = {
+      images: [{ fileName: "a.png", mimeType: "image/png", dataUrl: "data:image/jpeg;base64,thumb" }],
+    };
+    await askThread(fakePaseo(state), settings, {
+      mainAgentId: "main",
+      question: "look",
+      attachments: [image],
+      echoImages,
+      mode: "ask",
+      target: { kind: "continue", threadId: "t1" },
+    });
+    expect((state.echoes[0] as any).data).toEqual(echoImages);
+  });
+
+  it("appends after creating a new thread", async () => {
+    const state = resetState();
+    await askThread(fakePaseo(state), settings, {
+      mainAgentId: "main",
+      question: "look",
+      attachments: [image],
+      mode: "ask",
+      target: { kind: "new" },
+    });
+    expect(state.echoes).toHaveLength(1);
+  });
+
+  it("appends after rebuilding a thread", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = resetState();
+    const echoImages = {
+      images: [{ fileName: "a.png", mimeType: "image/png", dataUrl: "data:image/jpeg;base64,thumb" }],
+    };
+    await rebuildThread(
+      fakePaseo(state),
+      settings,
+      "t1",
+      "look",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [image],
+      undefined,
+      echoImages,
+    );
+    expect(state.echoes).toHaveLength(1);
+    expect((state.echoes[0] as any).data).toEqual(echoImages);
+  });
+
+  it("carries the echo through the plugin queue", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = resetState();
+    state.oldStatus = "running";
+    const client = fakePaseo(state);
+    const echoImages = {
+      images: [{ fileName: "q.png", mimeType: "image/png", dataUrl: "data:image/png;base64,q" }],
+    };
+    await queueThread(client, settings, "t1", "queued image", [image], echoImages);
+    expect(state.echoes).toHaveLength(0);
+    state.oldStatus = "idle";
+    await flushQueuedThread(client, settings, "t1");
+    expect(state.echoes).toHaveLength(1);
+    expect((state.echoes[0] as any).data).toEqual(echoImages);
   });
 });

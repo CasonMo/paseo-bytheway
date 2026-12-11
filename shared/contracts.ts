@@ -5,6 +5,7 @@ import {
   MAX_ATTACHMENT_COUNT,
   MAX_TOTAL_BASE64_CHARS,
 } from "./attachments";
+import { imageEchoSchema } from "./image-echo";
 
 /* ------------------------------------------------------------------ */
 /* 公共 schema                                                          */
@@ -111,6 +112,8 @@ export const threadsAsk = defineRpc({
       mainAgentId: z.string().min(1),
       question: z.string().trim().max(8000),
       attachments: userAttachmentsSchema.optional(),
+      /** 客户端生成的图片缩略图回显；服务端缺失时用原图兜底。 */
+      echoImages: imageEchoSchema.optional(),
       mode: threadModeSchema.default("ask"),
       target: z
         .union([
@@ -164,6 +167,7 @@ export const threadsRebuild = defineRpc({
     threadId: z.string().min(1),
     question: z.string().trim().max(8000).optional(),
     attachments: userAttachmentsSchema.optional(),
+    echoImages: imageEchoSchema.optional(),
     model: z.string().min(1).max(200).optional(),
     modeId: z.string().min(1).max(200).nullable().optional(),
     thinkingOptionId: z.string().min(1).max(200).nullable().optional(),
@@ -196,6 +200,7 @@ export const threadsQueue = defineRpc({
       threadId: z.string().min(1),
       question: z.string().trim().max(8000),
       attachments: userAttachmentsSchema.optional(),
+      echoImages: imageEchoSchema.optional(),
     })
     .refine((input) => input.question.length > 0 || (input.attachments?.length ?? 0) > 0, {
       message: "question or attachments required",

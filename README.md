@@ -6,7 +6,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 ## 功能
 
 - **AgentChat 会话**：侧聊会话固定由宿主 `AgentChat` 渲染，Gen-UI 的 `ui` 块、工具卡片、diff、审批与 agent tab 一致；插件只保留自己的输入框（模型/思考/Mode/Feature、附件、排队发送、stop）以及输入框上方的 Subagent/后台任务胶囊。“主会话”胶囊已移除，AgentChat 自带父代理入口。
-- **图片回显**：面板发送的图片除走 Paseo 原生图片通道给模型外，还会追加一个插件 timeline 缩略图卡片，避免 AgentChat 当前不渲染用户图片时“看不到图”；大图会先缩略并限制体积。
+- **图片回显**：面板发送的图片除走 Paseo 原生图片通道给模型外，还会由插件进程统一追加 timeline 缩略图卡片，Web/iPad 等所有客户端都能看到，避免 AgentChat 当前不渲染用户图片时“看不到图”；大图会先缩略并限制体积，队列中的图片也会在真正发送时补回显。
 - **队列管理**：插件使用自己的串行队列，一次只发一条，上一轮结束后再发下一条（不使用宿主会合并多条的 queue）。输入区上方显示实时排队数量；点开可查看、撤回或立即发送。运行中可点「排队发送」，`⌘/Ctrl+Enter` 排队，`Enter` 打断发送。
 - **实时线程目录**：订阅 Paseo 的 agent_update 实时刷新线程状态；列表元数据每 60 秒兜底刷新，服务端一次 `agents.list` 批量映射，不再逐线程 refresh；续聊发送后直接依赖 agent_update 增量更新，不再等待额外的全量列表刷新；workspace badge 用共享客户端订阅，不再轮询 `threadsSummary`；线程菜单支持置顶/取消置顶，置顶项始终排在最前。
 - **线程化**：`/btw` 续聊、`/btw-new` 新开；新线程默认继承主会话原有 Mode/思考/Features；`/fork` 克隆当前会话。

@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { UserAttachment } from "../shared/attachments";
+import type { ImageEchoData } from "../shared/image-echo";
 
 export interface QueuedSend {
   id: string;
   threadId: string;
   question: string;
   attachments?: UserAttachment[];
+  echoImages?: ImageEchoData;
   createdAt: number;
 }
 
@@ -22,12 +24,14 @@ export function enqueue(
   threadId: string,
   question: string,
   attachments?: UserAttachment[],
+  echoImages?: ImageEchoData,
 ): QueuedSend {
   const item: QueuedSend = {
     id: randomUUID(),
     threadId,
     question,
     ...(attachments && attachments.length > 0 ? { attachments } : {}),
+    ...(echoImages ? { echoImages } : {}),
     createdAt: Date.now(),
   };
   const queue = queues.get(threadId) ?? [];

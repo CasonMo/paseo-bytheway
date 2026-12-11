@@ -47,8 +47,8 @@ import { displayThreadTitle, statusMeta, threadTitleSuffixes } from "./panel/uti
 import { useThreadList } from "./panel/use-thread-list";
 import { useModelControls } from "./panel/use-model-controls";
 import { FeatureControl } from "./panel/feature-control";
-import { IMAGE_ECHO_KIND } from "../shared/timeline-kinds";
 import { buildImageEcho } from "./image-echo";
+import type { ImageEchoData } from "../shared/image-echo";
 import {
   FeatureSheet,
   ModeSheet,
@@ -67,6 +67,19 @@ import type {
 
 /** 反馈入口：GitHub 新建 issue（提问题 / 提功能）。 */
 const FEEDBACK_URL = "https://github.com/CasonMo/paseo-bytheway/issues/new";
+
+/** 缩略图生成最多等 1.8s；失败或超时交给服务端用原图兜底。 */
+async function imageEchoFor(attachments: readonly PendingAttachment[]): Promise<ImageEchoData | null> {
+  if (!attachments.some((item) => item.kind === "image")) return null;
+  try {
+    return await Promise.race([
+      buildImageEcho(attachments),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1800)),
+    ]);
+  } catch {
+    return null;
+  }
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -456,17 +469,19 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         ? pendingSendRef.current.id
         : newRequestId();
     pendingSendRef.current = { key: requestKey, id: clientRequestId };
-    const imageEchoPromise = buildImageEcho(pendingAttachments);
+    const imageEchoPromise = imageEchoFor(pendingAttachments);
     setSending(true);
     setSendError(null);
     try {
       await applyThreadConfig();
+      const echoImages = await imageEchoPromise;
       const result =
         selected && selected.state === "stopped"
           ? await rebuildRpc({
               threadId: selected.id,
               question,
               ...(attachments.length > 0 ? { attachments } : {}),
+              ...(echoImages ? { echoImages } : {}),
               ...(willContinue
                 ? {}
                 : {
@@ -481,6 +496,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               mainAgentId: agentId,
               question,
               ...(attachments.length > 0 ? { attachments } : {}),
+              ...(echoImages ? { echoImages } : {}),
               mode: requestThreadMode,
               target:
                 willContinue && selected
@@ -512,19 +528,6 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       }
       setSelectedId(result.threadId);
       void reloadModelConfigs();
-      const imageEcho = await imageEchoPromise;
-      if (imageEcho) {
-        void paseo.agents
-          .ref(result.agentId)
-          .timeline.append({
-            type: "plugin",
-            id: `image_echo_${newRequestId()}`,
-            kind: IMAGE_ECHO_KIND,
-            version: 1,
-            data: imageEcho,
-          })
-          .catch(() => {});
-      }
       if ("behavior" in result) {
         if (result.behavior === "interrupt") {
           toast.show(t.sentInterruptToast, { variant: "info" });
@@ -576,10 +579,12 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     setSendError(null);
     try {
       await applyThreadConfig();
+      const echoImages = await imageEchoFor(pendingAttachments);
       await queueRpc({
         threadId: selected.id,
         question,
         ...(attachments.length > 0 ? { attachments } : {}),
+        ...(echoImages ? { echoImages } : {}),
       });
       setInput("");
       for (const item of pendingAttachments) {
