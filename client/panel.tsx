@@ -577,6 +577,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         shiftKey?: boolean;
         metaKey?: boolean;
         ctrlKey?: boolean;
+        getModifierState?: (key: string) => boolean;
         isComposing?: boolean;
         keyCode?: number;
       };
@@ -584,13 +585,19 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       if (native.key !== "Enter") return;
       if (native.shiftKey) return;
       event.preventDefault?.();
-      if (native.metaKey || native.ctrlKey) {
-        void send(running ? "queue" : undefined);
+      const queueShortcut =
+        native.metaKey === true ||
+        native.ctrlKey === true ||
+        native.getModifierState?.("Meta") === true ||
+        native.getModifierState?.("Control") === true;
+      if (queueShortcut) {
+        // Let the server decide from the real agent status; client `running` can lag.
+        void send("queue");
         return;
       }
-      void send(running ? "interrupt" : undefined);
+      void send("interrupt");
     },
-    [running, send],
+    [send],
   );
 
   const stop = useCallback(async () => {
