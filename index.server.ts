@@ -6,6 +6,10 @@ import {
   threadsCancel,
   threadsList,
   threadsPin,
+  threadsQueue,
+  threadsQueueList,
+  threadsQueuePromote,
+  threadsQueueRemove,
   threadsRebuild,
   threadsRename,
   updateCheck,
@@ -20,12 +24,21 @@ import {
   listModelConfigs,
   rememberModelConfig as rememberModelConfigRecord,
 } from "./server/model-configs";
-import { ensureLoaded, flushSave, listThreads } from "./server/registry";
+import {
+  ensureLoaded,
+  findThreadByAgentId,
+  flushSave,
+  listThreads,
+} from "./server/registry";
 import {
   archiveThread,
   askThread,
   cancelThread,
+  flushQueuedThread,
+  promoteQueuedThread,
+  queueThread,
   rebuildThread,
+  removeQueuedThread,
   renameThread,
   pinThread,
 } from "./server/threads";
@@ -34,6 +47,7 @@ import {
   startThreadMaintenance,
 } from "./server/thread-recovery";
 import { checkUpdate } from "./server/update";
+import { list as listQueued } from "./server/queue";
 
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(sidekickSettings);
@@ -62,6 +76,11 @@ export default function contribute(server: PluginServerContext) {
 
   const disposePermissionHooks = registerPermissionAutoHandlers(server, readSettings);
   const disposeNotificationHooks = registerNotificationHooks(server, readSettings);
+  const disposeQueueHook = server.addHook("agent.turn.after", async (event, { paseo }) => {
+    const thread = findThreadByAgentId(event.agent.id);
+    if (!thread) return;
+    await flushQueuedThread(paseo, await readSettings(), thread.id);
+  });
 
   let stopMaintenance: (() => void) | null = null;
   const ensureMaintenance = (paseo: Parameters<typeof startThreadMaintenance>[0]) => {
@@ -140,11 +159,32 @@ export default function contribute(server: PluginServerContext) {
     return cancelThread(paseo, input.threadId);
   });
 
+  server.handle(threadsQueue, async (input, { paseo }) => {
+    const values = await readSettings();
+    return queueThread(paseo, values, input.threadId, input.question, input.attachments);
+  });
+
+  server.handle(threadsQueueList, async (input) => {
+    return { items: listQueued(input.threadId) };
+  });
+
+  server.handle(threadsQueueRemove, async (input, { paseo }) => {
+    return { ok: await removeQueuedThread(paseo, input.threadId, input.itemId) };
+  });
+
+  server.handle(threadsQueuePromote, async (input, { paseo }) => {
+    const values = await readSettings();
+    return {
+      ok: await promoteQueuedThread(paseo, values, input.threadId, input.itemId),
+    };
+  });
+
   server.handle(updateCheck, async () => checkUpdate());
 
   return () => {
     disposePermissionHooks();
     disposeNotificationHooks();
+    disposeQueueHook();
     stopMaintenance?.();
     void flushSave().catch(() => {});
     void flushModelConfigsSave().catch(() => {});

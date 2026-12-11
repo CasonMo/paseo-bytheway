@@ -744,7 +744,7 @@ export function QueueSheet({
         {items.length === 0 ? <Text style={styles.muted}>{t.queueEmpty}</Text> : null}
         {items.map((item) => {
           const busy = busyId === item.id;
-          const disabled = busy || item.state === "dispatching";
+          const disabled = busy;
           return (
             <View
               key={item.id}
@@ -755,7 +755,9 @@ export function QueueSheet({
               </Text>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Text style={styles.muted}>
-                  {item.state === "dispatching" ? t.queueDispatching : t.queuedCount(1)}
+                  {item.attachmentCount > 0
+                    ? `${t.queuedCount(1)} · ${item.attachmentCount}`
+                    : t.queuedCount(1)}
                 </Text>
                 <View style={{ flex: 1 }} />
                 <Pressable

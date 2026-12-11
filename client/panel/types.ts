@@ -39,6 +39,6 @@ export interface PendingAttachment extends UserAttachment {
 export interface QueuedMessageItem {
   id: string;
   text: string;
-  state: "queued" | "dispatching";
-  enqueuedAt: string;
+  attachmentCount: number;
+  createdAt: number;
 }

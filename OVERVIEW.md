@@ -20,6 +20,8 @@ Each side thread is backed by a temporary agent in the same workspace:
   rows show a side-chat badge and every main agent's composer gets a side-chat entry;
 - The composer shows the live queued-message count; open it to inspect, withdraw, or send
   a queued message now, and use the Queue action while a side chat is running;
+- Queued messages are dispatched serially by the plugin: one message per completed turn,
+  avoiding the host queue's batch dispatch. The queue lives in daemon memory only;
 - Paseo child agents and provider-native subagents spawned by the active side agent are
   merged into a Subagent pill above the composer; the pill is hidden when there are none;
 - Images sent from the panel also append a plugin timeline thumbnail card, so they remain

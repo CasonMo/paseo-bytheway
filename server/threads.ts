@@ -33,6 +33,7 @@ import {
   PASSIVE_SNAPSHOT_MESSAGES,
 } from "./context";
 import * as registry from "./registry";
+import * as queued from "./queue";
 import { removeThreadUploads, saveMessageAttachments } from "./uploads";
 import {
   clearThreadMetadata,
@@ -670,6 +671,7 @@ export async function archiveThread(paseo: PaseoApi, threadId: string): Promise<
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
   if (!thread) throw bythewayError("thread-not-found", "线程不存在");
+  queued.clear(threadId);
   try {
     await paseo.agents.ref(thread.agentId).archive();
   } catch (error) {
@@ -682,6 +684,7 @@ export async function removeThread(paseo: PaseoApi, threadId: string): Promise<v
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
   if (!thread) return;
+  queued.clear(threadId);
   try {
     await paseo.agents.ref(thread.agentId).archive();
   } catch {
@@ -970,4 +973,92 @@ export async function cancelThread(
     };
   }
   return { requested: true, note: "已发起取消请求（实验性）；5 秒未生效请在标签页中停止" };
+}
+
+export async function queueThread(
+  paseo: PaseoApi,
+  settings: SidekickSettings,
+  threadId: string,
+  question: string,
+  attachments?: UserAttachment[],
+): Promise<{ id: string; position: number }> {
+  await registry.ensureLoaded();
+  const thread = registry.getThread(threadId);
+  if (!thread) throw bythewayError("thread-not-found", "线程不存在");
+  if (thread.state !== "open") {
+    throw bythewayError(
+      "thread-stopped",
+      "该侧聊已停止：可「重建并继续」，或用 /btw-new 新开线程",
+    );
+  }
+  const item = queued.enqueue(threadId, question, attachments);
+  void flushQueuedThread(paseo, settings, threadId);
+  return { id: item.id, position: queued.list(threadId).length };
+}
+
+/** 串行发送插件队列的队首；宿主 queue 会把多条合并到一轮，这里一次只发一条。 */
+export async function flushQueuedThread(
+  paseo: PaseoApi,
+  settings: SidekickSettings,
+  threadId: string,
+): Promise<void> {
+  await registry.ensureLoaded();
+  const thread = registry.getThread(threadId);
+  if (!thread || thread.state !== "open") {
+    queued.clear(threadId);
+    return;
+  }
+  const snapshot = await paseo.agents.ref(thread.agentId).refresh().catch(() => null);
+  if (snapshot?.agent.status === "running") return;
+  const item = queued.takeFirst(threadId);
+  if (!item) return;
+  try {
+    await askThread(paseo, settings, {
+      mainAgentId: thread.mainAgentId,
+      question: item.question,
+      attachments: item.attachments,
+      mode: thread.mode,
+      target: { kind: "continue", threadId },
+      clientRequestId: `queue:${item.id}`,
+    });
+  } catch (error) {
+    queued.requeueFront(threadId, item);
+    console.error("[bytheway] queued send failed", message(error));
+  }
+}
+
+export async function removeQueuedThread(paseo: PaseoApi, threadId: string, itemId: string): Promise<boolean> {
+  await registry.ensureLoaded();
+  const thread = registry.getThread(threadId);
+  if (!thread) throw bythewayError("thread-not-found", "线程不存在");
+  return queued.remove(threadId, itemId);
+}
+
+export async function promoteQueuedThread(
+  paseo: PaseoApi,
+  settings: SidekickSettings,
+  threadId: string,
+  itemId: string,
+): Promise<boolean> {
+  await registry.ensureLoaded();
+  const thread = registry.getThread(threadId);
+  if (!thread) throw bythewayError("thread-not-found", "线程不存在");
+  const item = queued.takeById(threadId, itemId);
+  if (!item) return false;
+  try {
+    await askThread(paseo, settings, {
+      mainAgentId: thread.mainAgentId,
+      question: item.question,
+      attachments: item.attachments,
+      mode: thread.mode,
+      target: { kind: "continue", threadId },
+      activeTurnBehavior: "interrupt",
+      clientRequestId: `queue-promote:${item.id}`,
+    });
+    return true;
+  } catch (error) {
+    queued.requeueFront(threadId, item);
+    console.error("[bytheway] queued promote failed", message(error));
+    return false;
+  }
 }

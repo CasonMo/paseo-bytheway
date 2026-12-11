@@ -182,6 +182,45 @@ export const threadsCancel = defineRpc({
   }),
 });
 
+export const queuedSendViewSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  attachmentCount: z.number().int().nonnegative(),
+  createdAt: z.number(),
+});
+
+export const threadsQueue = defineRpc({
+  name: "bytheway.threads.queue",
+  input: z
+    .object({
+      threadId: z.string().min(1),
+      question: z.string().trim().max(8000),
+      attachments: userAttachmentsSchema.optional(),
+    })
+    .refine((input) => input.question.length > 0 || (input.attachments?.length ?? 0) > 0, {
+      message: "question or attachments required",
+    }),
+  output: z.object({ id: z.string(), position: z.number().int().positive() }),
+});
+
+export const threadsQueueList = defineRpc({
+  name: "bytheway.threads.queue.list",
+  input: z.object({ threadId: z.string().min(1) }),
+  output: z.object({ items: z.array(queuedSendViewSchema) }),
+});
+
+export const threadsQueueRemove = defineRpc({
+  name: "bytheway.threads.queue.remove",
+  input: z.object({ threadId: z.string().min(1), itemId: z.string().min(1) }),
+  output: z.object({ ok: z.boolean() }),
+});
+
+export const threadsQueuePromote = defineRpc({
+  name: "bytheway.threads.queue.promote",
+  input: z.object({ threadId: z.string().min(1), itemId: z.string().min(1) }),
+  output: z.object({ ok: z.boolean() }),
+});
+
 /** 检查 GitHub main 上是否比当前安装版本更新（仅展示横幅，不做一键升级）。 */
 export const updateCheck = defineRpc({
   name: "bytheway.update.check",

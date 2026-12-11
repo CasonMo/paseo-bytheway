@@ -29,7 +29,8 @@ vi.mock("./registry", () => ({
   lookupRequestId: (requestId: string) => registryState.requestIds.get(requestId),
 }));
 
-import { askThread, rebuildThread } from "./threads";
+import { askThread, flushQueuedThread, queueThread, rebuildThread } from "./threads";
+import * as queued from "./queue";
 
 const settings = {
   defaultModel: "follow",
@@ -168,6 +169,7 @@ beforeEach(() => {
   registryState.threads.clear();
   registryState.requestIds.clear();
   registryState.seq = 0;
+  queued.clear("t1");
 });
 
 describe("rebuildThread", () => {
@@ -301,5 +303,26 @@ describe("askThread", () => {
     expect((state.lastSendOptions as { activeTurnBehavior?: string }).activeTurnBehavior).toBe(
       "queue",
     );
+  });
+
+  it("flushes plugin-queued messages one at a time", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = resetState();
+    state.oldStatus = "running";
+    const client = fakePaseo(state);
+    await queueThread(client, settings, "t1", "first");
+    await queueThread(client, settings, "t1", "second");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(queued.list("t1")).toHaveLength(2);
+    expect(state.sends).toBe(0);
+
+    state.oldStatus = "idle";
+    await flushQueuedThread(client, settings, "t1");
+    expect(state.sends).toBe(1);
+    expect(queued.list("t1")).toHaveLength(1);
+
+    await flushQueuedThread(client, settings, "t1");
+    expect(state.sends).toBe(2);
+    expect(queued.list("t1")).toHaveLength(0);
   });
 });

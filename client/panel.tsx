@@ -7,6 +7,10 @@ import {
   threadsAsk,
   threadsCancel,
   threadsPin,
+  threadsQueue,
+  threadsQueueList,
+  threadsQueuePromote,
+  threadsQueueRemove,
   threadsRebuild,
   threadsRename,
   updateCheck,
@@ -83,6 +87,10 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const rebuildRpc = useRpc(threadsRebuild);
   const renameRpc = useRpc(threadsRename);
   const pinRpc = useRpc(threadsPin);
+  const queueRpc = useRpc(threadsQueue);
+  const queueListRpc = useRpc(threadsQueueList);
+  const queueRemoveRpc = useRpc(threadsQueueRemove);
+  const queuePromoteRpc = useRpc(threadsQueuePromote);
   const updateRpc = useRpc(updateCheck);
 
   const settingsState = useSettings(sidekickSettings);
@@ -378,44 +386,25 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     };
   }, [paseo, selected?.agentId]);
 
-  useEffect(() => {
-    if (!selected?.agentId) {
+  const refreshQueue = useCallback(async () => {
+    if (!selected) {
       setQueuedMessages([]);
       return;
     }
-    let active = true;
-    const apply = (state: { items: Array<{ id: string; text: string; state: "queued" | "dispatching"; enqueuedAt: string }> }) => {
-      if (!active) return;
-      setQueuedMessages(
-        state.items.map((item) => ({
-          id: item.id,
-          text: item.text,
-          state: item.state,
-          enqueuedAt: item.enqueuedAt,
-        })),
-      );
-    };
-    void paseo.agents
-      .ref(selected.agentId)
-      .queue.list()
-      .then(apply)
-      .catch(() => {});
-    let unsubscribe: (() => void) | null = null;
     try {
-      unsubscribe = paseo.agents.ref(selected.agentId).queue.subscribe(
-        apply,
-        {
-          onError: () => {},
-        },
-      );
+      const result = await queueListRpc({ threadId: selected.id });
+      setQueuedMessages(result.items);
     } catch {
-      setQueuedMessages([]);
+      // Keep the last known queue while the daemon is briefly unavailable.
     }
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
-  }, [paseo, selected?.agentId]);
+  }, [queueListRpc, selected]);
+
+  useEffect(() => {
+    setQueuedMessages([]);
+    void refreshQueue();
+    const timer = setInterval(() => void refreshQueue(), 1500);
+    return () => clearInterval(timer);
+  }, [refreshQueue]);
 
   useEffect(() => {
     setStopHint(null);
@@ -570,6 +559,54 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     t,
   ]);
 
+  const enqueueMessage = useCallback(async () => {
+    if (!selected || selected.state !== "open") {
+      void send("interrupt");
+      return;
+    }
+    const question = input.trim();
+    if ((!question && pendingAttachments.length === 0) || sending) return;
+    const attachments = pendingAttachments.map(({ kind, fileName, mimeType, data }) => ({
+      kind,
+      fileName,
+      mimeType,
+      data,
+    }));
+    setSending(true);
+    setSendError(null);
+    try {
+      await applyThreadConfig();
+      await queueRpc({
+        threadId: selected.id,
+        question,
+        ...(attachments.length > 0 ? { attachments } : {}),
+      });
+      setInput("");
+      for (const item of pendingAttachments) {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      }
+      pendingAttachmentsRef.current = [];
+      setPendingAttachments([]);
+      toast.show(t.sentQueueToast, { variant: "info" });
+      await refreshQueue();
+    } catch (error) {
+      setSendError(messageOf(error));
+    } finally {
+      setSending(false);
+    }
+  }, [
+    applyThreadConfig,
+    input,
+    pendingAttachments,
+    queueRpc,
+    refreshQueue,
+    selected,
+    send,
+    sending,
+    t,
+    toast,
+  ]);
+
   // Enter 发送（运行中打断），Shift+Enter 换行，⌘/Ctrl+Enter 排队。
   const onComposerKeyPress = useCallback(
     (event: { nativeEvent: { key: string }; preventDefault?: () => void }) => {
@@ -592,12 +629,12 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         native.getModifierState?.("Control") === true;
       if (queueShortcut) {
         // Let the server decide from the real agent status; client `running` can lag.
-        void send("queue");
+        void enqueueMessage();
         return;
       }
       void send("interrupt");
     },
-    [send],
+    [enqueueMessage, send],
   );
 
   const stop = useCallback(async () => {
@@ -664,17 +701,18 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       if (!selected || queueBusyId) return;
       setQueueBusyId(item.id);
       try {
-        const result = await paseo.agents.ref(selected.agentId).queue.withdraw(item.id);
-        if (!result.withdrawn) {
-          toast.error(t.queueActionFailed(result.reason));
+        const result = await queueRemoveRpc({ threadId: selected.id, itemId: item.id });
+        if (!result.ok) {
+          toast.error(t.queueActionFailed("not_found"));
         }
+        await refreshQueue();
       } catch (error) {
         toast.error(t.queueActionFailed(messageOf(error)));
       } finally {
         setQueueBusyId(null);
       }
     },
-    [selected, queueBusyId, paseo, toast, t],
+    [selected, queueBusyId, queueRemoveRpc, refreshQueue, toast, t],
   );
 
   const promoteQueued = useCallback(
@@ -682,20 +720,18 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       if (!selected || queueBusyId) return;
       setQueueBusyId(item.id);
       try {
-        const result = await paseo.agents.ref(selected.agentId).queue.promote(
-          item.id,
-          "interrupt",
-        );
-        if (!result.promoted) {
-          toast.error(t.queueActionFailed(result.reason));
+        const result = await queuePromoteRpc({ threadId: selected.id, itemId: item.id });
+        if (!result.ok) {
+          toast.error(t.queueActionFailed("not_found"));
         }
+        await refreshQueue();
       } catch (error) {
         toast.error(t.queueActionFailed(messageOf(error)));
       } finally {
         setQueueBusyId(null);
       }
     },
-    [selected, queueBusyId, paseo, toast, t],
+    [selected, queueBusyId, queuePromoteRpc, refreshQueue, toast, t],
   );
 
   const archiveSelected = useCallback(
@@ -1291,7 +1327,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                 accessibilityLabel={t.queueSend}
                 disabled={sending}
                 style={[styles.composerChip, sending ? { opacity: 0.5 } : null]}
-                onPress={() => void send("queue")}
+                onPress={() => void enqueueMessage()}
               >
                 <Icon name="List" size={11} color={theme.colors.foregroundMuted} />
                 <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
