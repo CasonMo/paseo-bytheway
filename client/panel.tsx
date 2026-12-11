@@ -567,8 +567,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     t,
   ]);
 
-  // 对齐 Paseo 主输入框：Enter / Shift+Enter 换行，⌘/Ctrl+Enter 发送。
-  // 运行中发送默认打断当前回答。
+  // Enter 发送（运行中打断），Shift+Enter 换行，⌘/Ctrl+Enter 排队。
   const onComposerKeyPress = useCallback(
     (event: { nativeEvent: { key: string }; preventDefault?: () => void }) => {
       const native = event.nativeEvent as typeof event.nativeEvent & {
@@ -580,8 +579,12 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       };
       if (native.isComposing || native.keyCode === 229) return;
       if (native.key !== "Enter") return;
-      if (!native.metaKey && !native.ctrlKey) return;
+      if (native.shiftKey) return;
       event.preventDefault?.();
+      if (native.metaKey || native.ctrlKey) {
+        void send(running ? "queue" : undefined);
+        return;
+      }
       void send(running ? "interrupt" : undefined);
     },
     [running, send],

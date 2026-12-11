@@ -168,7 +168,7 @@
     "titleModelHint": "follow = 使用线程同款模型；或填写 provider/model（如 codex/gpt-5.5）",
     "aiTitlesHint": "创建后用 AI 生成简短标题（手动改过的标题不会被覆盖）",
     "busySend": "运行中发送默认行为",
-    "busySendHint": "面板输入框：Enter / Shift+Enter 换行，⌘/Ctrl+Enter 发送；运行中发送默认打断当前回答。此设置用于其它发送入口的默认行为。",
+    "busySendHint": "面板输入框：Enter 发送（运行中打断当前回答），Shift+Enter 换行，⌘/Ctrl+Enter 排队。此设置用于其它发送入口的默认行为。",
     "busyQueue": "排队",
     "busyInterrupt": "打断",
     "notifications": "通知",
