@@ -43,16 +43,22 @@ import { displayThreadTitle, statusMeta, threadTitleSuffixes } from "./panel/uti
 import { useThreadList } from "./panel/use-thread-list";
 import { useModelControls } from "./panel/use-model-controls";
 import { FeatureControl } from "./panel/feature-control";
+import { buildImageEcho } from "./image-echo";
 import {
   FeatureSheet,
   ModeSheet,
   ModelSheet,
+  QueueSheet,
   RenameSheet,
   RunSettingsSheet,
   ThreadsSheet,
   ThinkingSheet,
 } from "./panel/sheets";
-import type { BackgroundWorkItem, PendingAttachment } from "./panel/types";
+import type {
+  BackgroundWorkItem,
+  PendingAttachment,
+  QueuedMessageItem,
+} from "./panel/types";
 
 /** 反馈入口：GitHub 新建 issue（提问题 / 提功能）。 */
 const FEEDBACK_URL = "https://github.com/CasonMo/paseo-bytheway/issues/new";
@@ -241,7 +247,9 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const [stopHint, setStopHint] = useState<string | null>(null);
   const [backgroundWork, setBackgroundWork] = useState<BackgroundWorkItem[]>([]);
   const [stoppingBackground, setStoppingBackground] = useState(false);
-  const [queuedCount, setQueuedCount] = useState(0);
+  const [queuedMessages, setQueuedMessages] = useState<QueuedMessageItem[]>([]);
+  const [queueSheetOpen, setQueueSheetOpen] = useState(false);
+  const [queueBusyId, setQueueBusyId] = useState<string | null>(null);
 
   /* ---------------- 附件（仅 web） ---------------- */
 
@@ -371,7 +379,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
 
   useEffect(() => {
     if (!selected?.agentId) {
-      setQueuedCount(0);
+      setQueuedMessages([]);
       return;
     }
     let active = true;
@@ -379,16 +387,25 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     try {
       unsubscribe = paseo.agents.ref(selected.agentId).queue.subscribe(
         (state) => {
-          if (active) setQueuedCount(state.items.length);
+          if (active) {
+            setQueuedMessages(
+              state.items.map((item) => ({
+                id: item.id,
+                text: item.text,
+                state: item.state,
+                enqueuedAt: item.enqueuedAt,
+              })),
+            );
+          }
         },
         {
           onError: () => {
-            if (active) setQueuedCount(0);
+            if (active) setQueuedMessages([]);
           },
         },
       );
     } catch {
-      setQueuedCount(0);
+      setQueuedMessages([]);
     }
     return () => {
       active = false;
@@ -446,6 +463,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         ? pendingSendRef.current.id
         : newRequestId();
     pendingSendRef.current = { key: requestKey, id: clientRequestId };
+    const imageEchoPromise = buildImageEcho(pendingAttachments);
     setSending(true);
     setSendError(null);
     try {
@@ -501,6 +519,19 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       }
       setSelectedId(result.threadId);
       void reloadModelConfigs();
+      const imageEcho = await imageEchoPromise;
+      if (imageEcho) {
+        void paseo.agents
+          .ref(result.agentId)
+          .timeline.append({
+            type: "plugin",
+            id: `image_echo_${newRequestId()}`,
+            kind: "bytheway.images",
+            version: 1,
+            data: imageEcho,
+          })
+          .catch(() => {});
+      }
       if ("behavior" in result) {
         if (result.behavior === "interrupt") {
           toast.show(t.sentInterruptToast, { variant: "info" });
@@ -613,6 +644,45 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       setStoppingBackground(false);
     }
   }, [selected, stoppingBackground, backgroundWork, paseo, toast, t]);
+
+  const withdrawQueued = useCallback(
+    async (item: QueuedMessageItem) => {
+      if (!selected || queueBusyId) return;
+      setQueueBusyId(item.id);
+      try {
+        const result = await paseo.agents.ref(selected.agentId).queue.withdraw(item.id);
+        if (!result.withdrawn) {
+          toast.error(t.queueActionFailed(result.reason));
+        }
+      } catch (error) {
+        toast.error(t.queueActionFailed(messageOf(error)));
+      } finally {
+        setQueueBusyId(null);
+      }
+    },
+    [selected, queueBusyId, paseo, toast, t],
+  );
+
+  const promoteQueued = useCallback(
+    async (item: QueuedMessageItem) => {
+      if (!selected || queueBusyId) return;
+      setQueueBusyId(item.id);
+      try {
+        const result = await paseo.agents.ref(selected.agentId).queue.promote(
+          item.id,
+          "interrupt",
+        );
+        if (!result.promoted) {
+          toast.error(t.queueActionFailed(result.reason));
+        }
+      } catch (error) {
+        toast.error(t.queueActionFailed(messageOf(error)));
+      } finally {
+        setQueueBusyId(null);
+      }
+    },
+    [selected, queueBusyId, paseo, toast, t],
+  );
 
   const archiveSelected = useCallback(
     async (threadId: string) => {
@@ -994,8 +1064,11 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
 
       {/* Composer */}
       <View style={styles.composer}>
-        {queuedCount > 0 ? (
-          <View
+        {queuedMessages.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.queueSheet}
+            onPress={() => setQueueSheetOpen(true)}
             style={{
               flexDirection: "row",
               alignItems: "center",
@@ -1005,9 +1078,10 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
           >
             <Icon name="List" size={11} color={theme.colors.statusWarning} />
             <Text numberOfLines={1} style={[styles.muted, { flex: 1 }]}>
-              {t.queuedCount(queuedCount)}
+              {t.queuedCount(queuedMessages.length)}
             </Text>
-          </View>
+            <Icon name="ChevronRight" size={12} color={theme.colors.foregroundMuted} />
+          </Pressable>
         ) : null}
         {backgroundWork.length > 0 ? (
           <View
@@ -1184,6 +1258,20 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                 ))
               : null}
             <View style={{ flex: 1, minWidth: 4 }} />
+            {running && (input.trim() || pendingAttachments.length > 0) ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.queueSend}
+                disabled={sending}
+                style={[styles.composerChip, sending ? { opacity: 0.5 } : null]}
+                onPress={() => void send("queue")}
+              >
+                <Icon name="List" size={11} color={theme.colors.foregroundMuted} />
+                <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11 }}>
+                  {t.queueSend}
+                </Text>
+              </Pressable>
+            ) : null}
             {running ? (
               <TooltipIconButton
                 theme={theme}
@@ -1257,6 +1345,16 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         onArchive={(threadId) => void archiveSelected(threadId)}
         onRename={setRenameTarget}
         onTogglePin={(thread) => void togglePin(thread)}
+      />
+      <QueueSheet
+        open={queueSheetOpen}
+        onClose={() => setQueueSheetOpen(false)}
+        theme={theme}
+        styles={styles}
+        items={queuedMessages}
+        busyId={queueBusyId}
+        onWithdraw={(item) => void withdrawQueued(item)}
+        onPromote={(item) => void promoteQueued(item)}
       />
       <ModelSheet
         open={modelModalOpen}

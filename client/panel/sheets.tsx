@@ -14,7 +14,7 @@ import { useT } from "../i18n";
 import { OverlaySheet } from "../overlay";
 import { TooltipIconButton } from "../tooltip-icon-button";
 import type { PanelStyles } from "./styles";
-import type { ProviderCatalogEntry, ThinkingOption } from "./types";
+import type { ProviderCatalogEntry, QueuedMessageItem, ThinkingOption } from "./types";
 import { statusMeta, stripThreadPrefix } from "./utils";
 import { FeatureControl } from "./feature-control";
 
@@ -711,6 +711,76 @@ export function RenameSheet({
           </Pressable>
         </View>
       </View>
+    </OverlaySheet>
+  );
+}
+
+export function QueueSheet({
+  open,
+  onClose,
+  theme,
+  styles,
+  items,
+  busyId,
+  onWithdraw,
+  onPromote,
+}: {
+  open: boolean;
+  onClose: () => void;
+  theme: PluginTheme;
+  styles: PanelStyles;
+  items: QueuedMessageItem[];
+  busyId: string | null;
+  onWithdraw: (item: QueuedMessageItem) => void;
+  onPromote: (item: QueuedMessageItem) => void;
+}) {
+  const t = useT();
+  return (
+    <OverlaySheet open={open} onClose={onClose} title={t.queueSheet} theme={theme}>
+      <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 6 }}>
+        <Text style={[styles.muted, { paddingHorizontal: 4, paddingBottom: 4 }]}>
+          {t.queueSheetHint}
+        </Text>
+        {items.length === 0 ? <Text style={styles.muted}>{t.queueEmpty}</Text> : null}
+        {items.map((item) => {
+          const busy = busyId === item.id;
+          const disabled = busy || item.state === "dispatching";
+          return (
+            <View
+              key={item.id}
+              style={[styles.modalRow, { flexDirection: "column", alignItems: "stretch", gap: 6 }]}
+            >
+              <Text numberOfLines={2} style={{ color: theme.colors.foreground, fontSize: 12.5 }}>
+                {item.text}
+              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Text style={styles.muted}>
+                  {item.state === "dispatching" ? t.queueDispatching : t.queuedCount(1)}
+                </Text>
+                <View style={{ flex: 1 }} />
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={disabled}
+                  style={[styles.chip, disabled ? { opacity: 0.45 } : null]}
+                  onPress={() => onWithdraw(item)}
+                >
+                  <Text style={styles.muted}>{t.queueWithdraw}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={disabled}
+                  style={[styles.chip, disabled ? { opacity: 0.45 } : null]}
+                  onPress={() => onPromote(item)}
+                >
+                  <Text style={{ color: theme.colors.accent, fontSize: 11.5 }}>
+                    {t.queuePromote}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          );
+        })}
+      </ScrollView>
     </OverlaySheet>
   );
 }

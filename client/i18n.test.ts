@@ -42,4 +42,10 @@ describe("localizeServerMessage", () => {
     const message = "运行配置切换失败：未知原因";
     expect(localizeServerMessage(message, "zh-CN")).toBe(message);
   });
+
+  it("localizes stable server error codes and strips the prefix for Chinese", () => {
+    const coded = "[[bytheway:thread-running]] 该侧聊仍在运行，请先停止再重建";
+    expect(localizeServerMessage(coded, "en")).toContain("still running");
+    expect(localizeServerMessage(coded, "zh-CN")).toBe("该侧聊仍在运行，请先停止再重建");
+  });
 });

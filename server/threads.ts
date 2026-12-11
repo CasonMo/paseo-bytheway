@@ -7,6 +7,7 @@ import {
 } from "../shared/attachments";
 import type { SidekickSettings } from "../shared/settings";
 import type { ThreadMode, ThreadRecord } from "../shared/types";
+import { bythewayError } from "../shared/errors";
 import { splitModel, type EffectiveAgentConfig } from "../shared/model-configs";
 import {
   resolveSendBehavior,
@@ -119,7 +120,10 @@ async function assertConcurrency(paseo: PaseoApi, settings: SidekickSettings): P
     return; // 列表失败不阻塞发送
   }
   if (entries.length >= settings.maxConcurrentTotal) {
-    throw new Error(`侧聊总并发已达上限（${settings.maxConcurrentTotal}），请等待现有侧聊完成`);
+    throw bythewayError(
+      "concurrency-limit",
+      `侧聊总并发已达上限（${settings.maxConcurrentTotal}），请等待现有侧聊完成`,
+    );
   }
 }
 
@@ -170,9 +174,11 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
   }
 
   const mainRef = await paseo.agents.ref(input.mainAgentId).refresh();
-  if (!mainRef) throw new Error("主会话不存在或已不可用");
+  if (!mainRef) throw bythewayError("main-agent-missing", "主会话不存在或已不可用");
   const main = mainRef.agent;
-  if (!main.workspaceId) throw new Error("主会话没有所属 workspace，无法创建旁路会话");
+  if (!main.workspaceId) {
+    throw bythewayError("main-workspace-missing", "主会话没有所属 workspace，无法创建旁路会话");
+  }
 
   // 解析 provider / model（支持 "provider/model" 覆盖）
   let provider = main.provider;
@@ -213,7 +219,10 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
       : registry.findLastActive(input.mainAgentId);
     if (thread) {
       if (thread.state !== "open") {
-        throw new Error("该侧聊已停止：可「重建并继续」，或用 /btw-new 新开线程");
+        throw bythewayError(
+          "thread-stopped",
+          "该侧聊已停止：可「重建并继续」，或用 /btw-new 新开线程",
+        );
       }
       const result = await continueThread(paseo, settings, thread, input, contextMode);
       if (input.clientRequestId) registry.rememberRequestId(input.clientRequestId, result.threadId);
@@ -268,7 +277,10 @@ async function continueThread(
       stateReason: "会话已归档或不存在",
       updatedAt: Date.now(),
     });
-    throw new Error("该侧聊已停止：可「重建并继续」，或用 /btw-new 新开线程");
+    throw bythewayError(
+      "thread-stopped",
+      "该侧聊已停止：可「重建并继续」，或用 /btw-new 新开线程",
+    );
   }
 
   const busy = agent.status === "running";
@@ -282,7 +294,10 @@ async function continueThread(
   if (input.model) {
     const desired = splitModel(input.model);
     if (desired.provider && desired.provider !== thread.provider) {
-      throw new Error("已有侧聊不能切换 provider：请用 /btw-new 新开线程再选其它 provider");
+      throw bythewayError(
+        "provider-locked",
+        "已有侧聊不能切换 provider：请用 /btw-new 新开线程再选其它 provider",
+      );
     }
   }
 
@@ -654,7 +669,7 @@ function maybeGenerateTitle(paseo: PaseoApi, settings: SidekickSettings, record:
 export async function archiveThread(paseo: PaseoApi, threadId: string): Promise<void> {
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
-  if (!thread) throw new Error("线程不存在");
+  if (!thread) throw bythewayError("thread-not-found", "线程不存在");
   try {
     await paseo.agents.ref(thread.agentId).archive();
   } catch (error) {
@@ -680,7 +695,7 @@ export async function removeThread(paseo: PaseoApi, threadId: string): Promise<v
 export async function renameThread(paseo: PaseoApi, threadId: string, title: string): Promise<void> {
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
-  if (!thread) throw new Error("线程不存在");
+  if (!thread) throw bythewayError("thread-not-found", "线程不存在");
   const nextThread = { ...thread, title: truncateOneLine(title, 120), updatedAt: Date.now() };
   registry.upsertThread(nextThread);
   await writeThreadMetadata(paseo, nextThread);
@@ -689,7 +704,7 @@ export async function renameThread(paseo: PaseoApi, threadId: string, title: str
 export async function pinThread(paseo: PaseoApi, threadId: string, pinned: boolean): Promise<void> {
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
-  if (!thread) throw new Error("线程不存在");
+  if (!thread) throw bythewayError("thread-not-found", "线程不存在");
   const nextThread = { ...thread, pinned, updatedAt: Date.now() };
   registry.upsertThread(nextThread);
   await writeThreadMetadata(paseo, nextThread);
@@ -720,7 +735,7 @@ export async function rebuildThread(
     }
   }
   const thread = registry.getThread(threadId);
-  if (!thread) throw new Error("线程不存在");
+  if (!thread) throw bythewayError("thread-not-found", "线程不存在");
 
   const contextMode = await resolveContextMode(paseo, settings);
   let provider = thread.provider;
@@ -768,7 +783,7 @@ export async function rebuildThread(
   const oldAgentId = thread.agentId;
   const oldSnapshot = await paseo.agents.ref(oldAgentId).refresh().catch(() => null);
   if (oldSnapshot?.agent.status === "running") {
-    throw new Error("该侧聊仍在运行，请先停止再重建");
+    throw bythewayError("thread-running", "该侧聊仍在运行，请先停止再重建");
   }
   await assertConcurrency(paseo, settings);
   const promptMode = await promptModeForProviderMode(paseo, provider, nextModeId);
@@ -927,10 +942,13 @@ export async function cancelThread(
 ): Promise<{ requested: boolean; note: string }> {
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
-  if (!thread) throw new Error("线程不存在");
+  if (!thread) throw bythewayError("thread-not-found", "线程不存在");
   const snapshot = await paseo.agents.ref(thread.agentId).refresh();
   if (!snapshot || snapshot.agent.status !== "running") {
-    return { requested: false, note: "侧聊当前不在运行中" };
+    return {
+      requested: false,
+      note: bythewayError("not-running", "侧聊当前不在运行中").message,
+    };
   }
   try {
     const helper = await paseo.workspaces.ref(thread.workspaceId).agents.create({
@@ -946,7 +964,10 @@ export async function cancelThread(
       void paseo.agents.ref(helperId).archive().catch(() => {});
     }, 90_000);
   } catch (error) {
-    return { requested: false, note: `辅助取消发起失败：${message(error)}` };
+    return {
+      requested: false,
+      note: bythewayError("cancel-helper-failed", `辅助取消发起失败：${message(error)}`).message,
+    };
   }
   return { requested: true, note: "已发起取消请求（实验性）；5 秒未生效请在标签页中停止" };
 }

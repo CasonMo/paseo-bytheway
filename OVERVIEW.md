@@ -18,8 +18,12 @@ Each side thread is backed by a temporary agent in the same workspace:
   continued send updates from those live events instead of waiting for a full list refresh;
 - The composer shows the active side agent's background work with a stop action; workspace
   rows show a side-chat badge and every main agent's composer gets a side-chat entry;
+- The composer shows the live queued-message count; open it to inspect, withdraw, or send
+  a queued message now, and use the Queue action while a side chat is running;
 - Paseo child agents and provider-native subagents spawned by the active side agent are
   merged into a Subagent pill above the composer; the pill is hidden when there are none;
+- Images sent from the panel also append a plugin timeline thumbnail card, so they remain
+  visible when AgentChat does not render user-message images;
 - By default the side agent is linked to the main session: it reads the latest progress
   on demand through Paseo's built-in tools. When tool injection is unavailable, the
   plugin falls back to passive sync (incremental context attached to each message);
@@ -74,7 +78,8 @@ Each side thread is backed by a temporary agent in the same workspace:
   channel to the model; other files are stored under the plugin data directory and referenced
   by path, so the side agent reads them with its own file tools (same as the main Paseo
   composer). Up to 8 attachments per message, 10 MB per file, 20 MB total; a message can be
-  attachments-only. Sent attachments are rendered by the host AgentChat transcript.
+  attachments-only. Images also get a plugin timeline thumbnail echo; file attachments
+  keep the host transcript behavior.
   Picking/pasting attachments is desktop (web) only for now;
 - While a side chat is answering, the composer shows only Stop (when idle it shows only
   Send); ⌘/Ctrl+Enter sends, interrupts the current answer by default, and the composer

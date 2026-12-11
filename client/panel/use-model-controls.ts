@@ -22,6 +22,7 @@ import {
 import { useToast } from "../host-ui";
 import { useT } from "../i18n";
 import { messageOf } from "../errors";
+import { bythewayError } from "../../shared/errors";
 import type { ThinkingOption } from "./types";
 import { useModelMemory } from "./use-model-memory";
 import { useProviderCatalog } from "./use-provider-catalog";
@@ -325,7 +326,10 @@ export function useModelControls(input: {
     if (!selected || selected.state !== "open" || !willContinue) return;
     if (!modelChangedSameProvider && !thinkingWillChange && !controlsChanged) return;
     if (!threadComposer) {
-      throw new Error("运行配置切换失败：无法连接该侧聊 agent，请刷新后重试");
+      throw bythewayError(
+        "control-switch-failed",
+        "运行配置切换失败：无法连接该侧聊 agent，请刷新后重试",
+      );
     }
     try {
       if (modelChangedSameProvider) await threadComposer.setModel(targetModel);
@@ -337,7 +341,9 @@ export function useModelControls(input: {
       }
       if (modeControlChanged) {
         const modeId = selectedModeId ?? defaultProviderModeId(modeCatalog);
-        if (!modeId) throw new Error("无法解析 provider 默认模式");
+        if (!modeId) {
+          throw bythewayError("provider-mode-missing", "无法解析 provider 默认模式");
+        }
         await threadComposer.setMode(modeId);
       }
       if (featureControlChanged) {
@@ -346,7 +352,7 @@ export function useModelControls(input: {
         );
       }
     } catch (error) {
-      throw new Error(`运行配置切换失败：${messageOf(error)}`);
+      throw bythewayError("control-switch-failed", `运行配置切换失败：${messageOf(error)}`);
     }
   }, [
     selected,

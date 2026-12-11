@@ -35,3 +35,10 @@ export interface PendingAttachment extends UserAttachment {
   size: number;
   previewUrl: string | null;
 }
+
+export interface QueuedMessageItem {
+  id: string;
+  text: string;
+  state: "queued" | "dispatching";
+  enqueuedAt: string;
+}

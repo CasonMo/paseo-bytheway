@@ -7,6 +7,7 @@ import { SidekickPanel } from "./panel";
 import { newRequestId } from "./request-id";
 import { disposeSidekickCounts } from "./sidekick-counts";
 import { SidekickSettingsScreen } from "./settings-screen";
+import { imageEchoSchema, ImageEchoItem } from "./image-echo";
 
 let client: PluginClientContext | null = null;
 
@@ -82,6 +83,15 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
       icon: "MessagesSquare",
       locations: ["explorer", "workspace"],
       Component: SidekickPanel,
+    }),
+  );
+
+  cleanups.push(
+    context.addTimelineRenderer({
+      kind: "bytheway.images",
+      version: 1,
+      schema: imageEchoSchema,
+      Component: ImageEchoItem,
     }),
   );
 

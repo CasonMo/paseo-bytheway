@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useTranslation } from "@getpaseo/plugin/client";
 import { messages } from "./messages";
+import { parseBythewayError } from "../shared/errors";
 
 export { messages };
 
@@ -132,6 +133,15 @@ export interface UIStrings {
   toolFailed: string;
   backgroundTasks: (count: number) => string;
   queuedCount: (count: number) => string;
+  queueSheet: string;
+  queueSheetHint: string;
+  queueEmpty: string;
+  queueWithdraw: string;
+  queuePromote: string;
+  queueDispatching: string;
+  queueSend: string;
+  queueActionFailed: (reason: string) => string;
+  imageEchoLabel: string;
   sideChatBadge: (count: number) => string;
 
   updateBannerTitle: string;
@@ -270,6 +280,15 @@ export function useT(): UIStrings {
       toolFailed: t("toolFailed"),
       backgroundTasks: (count: number) => t("backgroundTasks", { count }),
       queuedCount: (count: number) => t("queuedCount", { count }),
+      queueSheet: t("queueSheet"),
+      queueSheetHint: t("queueSheetHint"),
+      queueEmpty: t("queueEmpty"),
+      queueWithdraw: t("queueWithdraw"),
+      queuePromote: t("queuePromote"),
+      queueDispatching: t("queueDispatching"),
+      queueSend: t("queueSend"),
+      queueActionFailed: (reason: string) => t("queueActionFailed", { reason }),
+      imageEchoLabel: t("imageEchoLabel"),
       sideChatBadge: (count: number) => t("sideChatBadge", { count }),
 
       updateBannerTitle: t("update.bannerTitle"),
@@ -288,6 +307,28 @@ export function useLocale(): string {
 
 /** 把服务端返回的中文提示翻译为英文（仅覆盖常见几条，其他保留原文）。 */
 export function localizeServerMessage(messageText: string, locale: string): string {
+  const coded = parseBythewayError(messageText);
+  if (coded) {
+    const translations: Record<typeof coded.code, string> = {
+      "thread-stopped":
+        "This side thread has stopped — rebuild it to continue, or start a new one.",
+      "thread-not-found": "Thread not found.",
+      "main-agent-missing": "Main session is unavailable.",
+      "main-workspace-missing": "The main session has no workspace.",
+      "provider-locked":
+        "An existing side chat cannot switch provider — start a new thread to use another provider.",
+      "concurrency-limit":
+        "Concurrency limit reached — wait for running side chats to finish.",
+      "thread-running": "This side chat is still running — stop it before rebuilding.",
+      "cancel-helper-failed": "Failed to request cancellation.",
+      "not-running": "Side chat is not running.",
+      "control-switch-failed":
+        "Agent settings switch failed — the message was not sent. Try again from the side chat panel.",
+      "provider-mode-missing": "Could not resolve the provider's default mode.",
+    };
+    if (locale.toLowerCase().startsWith("zh")) return coded.fallback;
+    return translations[coded.code] ?? coded.fallback;
+  }
   if (locale.toLowerCase().startsWith("zh")) return messageText;
   if (messageText.includes("该侧聊已停止")) {
     return "This side thread has stopped — rebuild it to continue, or start a new one.";

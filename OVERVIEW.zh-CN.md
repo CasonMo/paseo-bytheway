@@ -9,6 +9,7 @@
 - 从面板或 `/btw` 等命令发起后，插件在 daemon 侧读取主会话概览（标题、目录、最近用户消息）并写入 side agent 的 systemPrompt；首轮历史快照作为 `main-session-context.md` 附件随首条消息发送，然后把问题发给该 agent；
 - 宿主 `AgentChat` 实时渲染侧聊 agent 的时间线（文本、思考、工具调用、待办、权限、Gen-UI），插件在下方保留自己的输入框；
 - 当前侧聊 agent 派生出的 Paseo 子 agent 与 provider 原生 subagent 会合并显示在输入框上方；没有子线程时不显示；
+- 面板发送的图片会追加一个插件 timeline 缩略图卡片，作为 AgentChat 暂不渲染用户图片时的可见回显；
 - 默认「agent 直连」上下文：侧聊 agent 通过 Paseo 内置工具按需读取主会话的最新进展；工具不可用时自动降级为被动同步（每条消息附带增量上下文）；
 - 转录本身保存在 Paseo 自己的 agent 时间线里；插件只在本机保留线程注册表（线程 id、标题、状态等元数据）与模型配置记忆，不复制问答内容。
 
@@ -22,6 +23,7 @@
 - 输入框上方的 **Subagent** 浮动胶囊显示当前侧聊线程的子线程数量与运行状态：点开可打开详情；Paseo 子 agent 可分离或归档，已完成的 subagent 可批量归档；provider 原生 subagent 仅支持查看；
 - 线程目录订阅 Paseo agent 更新实时刷新，列表元数据每 60 秒兜底；服务端批量读取 agent，避免逐线程 refresh；续聊发送后直接依赖实时更新，不再等待额外的全量列表刷新；
 - 输入框上方显示侧聊 agent 的 **后台任务**，可一键停止；workspace 侧栏行显示侧聊数量 badge，每个主 agent 的 composer 旁有「侧聊」入口；
+- 输入框上方显示 **排队消息**数量；点开可查看、撤回或立即发送；运行中也可以点「排队发送」；
 - 新线程默认跟随主会话的 mode、thinking 和 feature 值；模型/provider 不一致时使用目标 provider/model 默认值；
 - 已有线程切换模型、Mode、思考档或功能项会通过 Paseo 0.20 的 composer/agent 控制接口原地更新对应 subagent，毫秒级生效，不更换 agent；
 - `/fork [提示词]`：把当前会话转录克隆为一个新的并行会话；
@@ -32,7 +34,7 @@
 - 带问题创建时首条侧聊消息就是用户问题；空问题重建会发送一条简短占位提示。主会话概览和接续/重建说明放在 side agent 的 systemPrompt 里；首轮历史快照作为 `main-session-context.md` 附件显示在 AgentChat 会话中；
 - 右上角提供本仓库的 GitHub Issue 入口（「提 Issue / 提功能」）——仅在你点击时经系统浏览器打开；桌面端图标按钮支持 hover tooltip；
 - 桌面端底部输入框 Enter / Shift+Enter 换行，⌘/Ctrl+Enter 发送；运行中发送默认打断当前回答；
-- **附件**：回形针按钮可选择图片或文件，桌面端也可直接从剪贴板粘贴图片/文件。图片走 Paseo 原生图片通道直达模型；其它文件落盘到插件数据目录后以路径引用，由侧聊 agent 用自己的文件工具读取（与 Paseo 主输入框一致）。每条消息最多 8 个附件、单文件 ≤ 10MB、合计 ≤ 20MB；可以不输文字只发附件。已发送的附件由 AgentChat 在会话里显示。选择/粘贴附件目前仅桌面（web）端支持；
+- **附件**：回形针按钮可选择图片或文件，桌面端也可直接从剪贴板粘贴图片/文件。图片走 Paseo 原生图片通道直达模型，并由插件 timeline 缩略图回显；其它文件落盘到插件数据目录后以路径引用，由侧聊 agent 用自己的文件工具读取（与 Paseo 主输入框一致）。每条消息最多 8 个附件、单文件 ≤ 10MB、合计 ≤ 20MB；可以不输文字只发附件。选择/粘贴附件目前仅桌面（web）端支持；
 - 回答中输入框按钮只显示「停止」（空闲时只显示「发送」）；⌘/Ctrl+Enter 发送，运行中默认打断，输入区上方实时显示排队数量；
 - 会话固定由宿主 `AgentChat` 渲染：Gen-UI 块、工具卡片、diff、审批、附件都与 agent tab 一致；插件保留自己的输入框（模型/思考/Mode/Feature、附件、排队、stop）和输入框上方的 Subagent/后台任务胶囊。“主会话”胶囊已移除，AgentChat 自带父代理入口；界面语言跟随 Paseo App 语言；
 - 面板顶部会提示 GitHub main 上是否有新版本及所需 Paseo 版本（需在终端执行 `paseo plugin update paseo-bytheway`）。
