@@ -1,10 +1,35 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadView } from "../../shared/contracts";
-import { displayThreadTitle, stripThreadPrefix, threadTitleSuffixes } from "./utils";
+import {
+  displayThreadTitle,
+  openThreadTabs,
+  stripThreadPrefix,
+  tabScrollOffset,
+  threadTitleSuffixes,
+} from "./utils";
 
 function thread(id: string, title: string): ThreadView {
   return { id, title } as ThreadView;
 }
+
+describe("thread tabs", () => {
+  it("keeps every open thread in directory order after creating more sessions", () => {
+    const threads: ThreadView[] = [
+      { ...thread("a", "Pinned"), state: "open", pinned: true },
+      { ...thread("d", "New"), state: "open" },
+      { ...thread("c", "Archived"), state: "stopped" },
+      { ...thread("b", "Earlier"), state: "open" },
+      { ...thread("e", "Unavailable"), state: "dead" },
+    ];
+    expect(openThreadTabs(threads).map((tab) => tab.id)).toEqual(["a", "d", "b"]);
+  });
+
+  it("reveals the selected tab at either edge without moving a visible tab", () => {
+    expect(tabScrollOffset({ x: 240, width: 114 }, 220, 0)).toBe(134);
+    expect(tabScrollOffset({ x: 0, width: 114 }, 220, 134)).toBe(0);
+    expect(tabScrollOffset({ x: 120, width: 114 }, 220, 100)).toBe(100);
+  });
+});
 
 describe("thread titles", () => {
   it("strips the side-chat prefix", () => {
