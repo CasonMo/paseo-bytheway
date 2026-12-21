@@ -8,6 +8,7 @@ export interface ThinkingOption {
 }
 
 export interface ModelOption {
+  isDefault?: boolean;
   id: string;
   label: string;
   thinkingOptions?: ThinkingOption[];

@@ -4,8 +4,9 @@ import { z } from "zod";
 export const sidekickSettings = defineSettings({
   id: "bytheway-settings",
   scope: "host",
-  version: 8,
+  version: 9,
   schema: z.object({
+    defaultProfileId: z.string().trim().max(200).default(""),
     // 新线程默认模型；Mode/Thinking/Features 跟随主会话或 provider 默认。
     defaultModel: z.string().max(200).default("follow"),
     // 按 provider/model 记住用户实际使用过的 Mode、思考档与 Features。

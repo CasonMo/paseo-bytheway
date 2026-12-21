@@ -122,6 +122,7 @@ export async function recoverThreadsFromAgents(paseo: PaseoApi): Promise<void> {
         mode: /plan|read.?only/i.test(`${agent.currentModeId ?? ""} ${title}`)
           ? "ask"
           : "work",
+        fromProfile: agent.labels?.["sidekick.profile"] === "1",
         provider: agent.provider,
         model: agent.model ?? "",
         modeId: agent.currentModeId ?? null,

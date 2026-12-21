@@ -3,6 +3,7 @@ import { useTranslation } from "@getpaseo/plugin/client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { SettingsInput, SettingsSection, SettingsSelect, SettingsSwitch } from "./host-ui";
+import { useProfiles } from "./use-profiles";
 import { messages } from "./messages";
 import { sidekickSettings, type SidekickSettings } from "../shared/settings";
 import { PLUGIN_VERSION } from "../shared/meta";
@@ -18,6 +19,7 @@ const intRanges: Partial<Record<FieldKey, { min: number; max: number }>> = {
 
 export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const settings = useSettings(sidekickSettings);
+  const { profiles, failed } = useProfiles();
   const serverValues = settings.status === "ready" ? settings.values : null;
   const [draft, setDraft] = useState<SidekickSettings | null>(null);
   const draftRef = useRef<SidekickSettings | null>(null);
@@ -123,11 +125,32 @@ export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
     );
   }
 
+  const profileOptions = (profiles ?? []).map((profile) => ({
+    label: profile.name + " · " + profile.provider,
+    value: profile.id,
+  }));
+  if (values.defaultProfileId && !profileOptions.some((option) => option.value === values.defaultProfileId)) {
+    profileOptions.unshift({
+      label: t(profiles || failed ? "profileUnavailable" : "set.loading"),
+      value: values.defaultProfileId,
+    });
+  }
+
   return (
     <View style={styles.screen}>
       {saveError ? <Text style={styles.error}>{`${t("set.saveFailed")}${saveError}`}</Text> : null}
 
       <SettingsSection title={t("set.newDefaults")} info={t("set.newDefaultsHint")}>
+        <SettingsSelect
+          label={t("set.defaultProfile")}
+          hint={failed ? t("profilesFailed") : t("set.defaultProfileHint")}
+          value={values.defaultProfileId}
+          options={[
+            { label: t("set.useDefaultModel"), value: "" },
+            ...profileOptions,
+          ]}
+          onValueChange={(defaultProfileId) => save({ defaultProfileId })}
+        />
         <SettingsInput
           label={t("set.defaultModel")}
           hint={t("set.defaultModelHint")}

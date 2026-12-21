@@ -74,6 +74,14 @@ describe("snapshotFeatureValues", () => {
 });
 
 describe("agentFeatureValues", () => {
+  it("keeps only published control values for a profile side agent", () => {
+    expect(agentFeatureValues({
+      labels: { "sidekick.profile": "1" },
+      controls: [{ key: "fast" }],
+      options: { fast: false, custom: "other", nested: { value: 1 } },
+    })).toEqual({ fast: false });
+  });
+
   it("prefers features when present", () => {
     expect(
       agentFeatureValues({

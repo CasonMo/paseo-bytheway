@@ -85,6 +85,12 @@ export interface UIStrings {
   modelsSheetHint: string;
   modelConfigSheetHint: string;
   model: string;
+  profile: string;
+  noProfile: string;
+  profilesLoading: string;
+  profilesFailed: string;
+  noProfiles: string;
+  profileUnavailable: string;
   modelAndRunSettings: string;
   modelAndRunSettingsHint: string;
   featureOn: string;
@@ -233,6 +239,12 @@ export function useT(): UIStrings {
       modelsSheetHint: t("modelsSheetHint"),
       modelConfigSheetHint: t("modelConfigSheetHint"),
       model: t("model"),
+      profile: t("profile"),
+      noProfile: t("noProfile"),
+      profilesLoading: t("profilesLoading"),
+      profilesFailed: t("profilesFailed"),
+      noProfiles: t("noProfiles"),
+      profileUnavailable: t("profileUnavailable"),
       modelAndRunSettings: t("modelAndRunSettings"),
       modelAndRunSettingsHint: t("modelAndRunSettingsHint"),
       featureOn: t("featureOn"),
@@ -317,6 +329,7 @@ export function localizeServerMessage(messageText: string, locale: string): stri
       "thread-not-found": "Thread not found.",
       "main-agent-missing": "Main session is unavailable.",
       "main-workspace-missing": "The main session has no workspace.",
+      "profile-unavailable": "Profile unavailable or changed. Select a profile or model again, or clear the default profile in settings.",
       "provider-locked":
         "An existing side chat cannot switch provider — start a new thread to use another provider.",
       "concurrency-limit":

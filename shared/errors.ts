@@ -3,6 +3,7 @@ export type BythewayErrorCode =
   | "thread-not-found"
   | "main-agent-missing"
   | "main-workspace-missing"
+  | "profile-unavailable"
   | "provider-locked"
   | "concurrency-limit"
   | "thread-running"

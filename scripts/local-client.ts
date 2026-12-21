@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createPaseoApi, type PaseoApi } from "@getpaseo/client";
@@ -9,20 +9,19 @@ export interface LocalClient {
   client: PaseoApi;
 }
 
-/** 连接本机 daemon：0.16 起用 localCredential，而不是把 local-credential 当 password。 */
+/** 优先使用本机凭据，允许测试脚本为本机 daemon 提供备用密码。 */
 export async function connectLocalClient(
   clientId: string,
   url = "ws://127.0.0.1:6767/ws",
+  password?: string,
 ): Promise<LocalClient> {
-  const credential = readFileSync(
-    join(homedir(), ".paseo", "local-credential"),
-    "utf8",
-  ).trim();
+  const path = join(homedir(), ".paseo", "local-credential");
+  const usePassword = password && !existsSync(path);
   const daemon = new DaemonClient({
     url,
     clientId,
     clientType: "cli",
-    localCredential: () => credential,
+    ...(usePassword ? { password } : { localCredential: () => readFileSync(path, "utf8").trim() }),
     reconnect: { enabled: false },
   });
   await daemon.connect();

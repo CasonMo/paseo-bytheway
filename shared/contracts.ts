@@ -44,6 +44,7 @@ export const threadViewSchema = z.object({
   agentId: z.string(),
   title: z.string(),
   mode: threadModeSchema,
+  fromProfile: z.boolean().optional(),
   provider: z.string(),
   model: z.string(),
   modeId: z.string().nullable(),
@@ -105,6 +106,51 @@ export const modelConfigsList = defineRpc({
   }),
 });
 
+const profileIdSchema = z.string().trim().min(1).max(200);
+export const profileViewSchema = z.object({
+  id: profileIdSchema,
+  name: z.string().min(1).max(200),
+  provider: z.string().min(1).max(100).regex(/^[^/\s]+$/),
+  model: z.string().max(200),
+  modeId: z.string().max(200).nullable(),
+  thinkingOptionId: z.string().max(200).nullable(),
+  revision: z.string().length(64),
+});
+export type ProfileView = z.infer<typeof profileViewSchema>;
+export const profilesList = defineRpc({
+  name: "bytheway.profiles.list",
+  input: z.object({}),
+  output: z.object({ profiles: z.array(profileViewSchema) }),
+});
+
+const featureBase = z.object({
+  id: z.string(),
+  label: z.string(),
+  description: z.string().optional(),
+});
+
+export const profileFeatures = defineRpc({
+  name: "bytheway.profiles.features",
+  input: z.object({
+    id: profileIdSchema,
+    revision: z.string().length(64),
+    model: z.string().min(1).max(200),
+    mainAgentId: z.string().min(1).max(200),
+    modeId: z.string().max(200).nullable(),
+    thinkingOptionId: z.string().max(200).nullable(),
+  }),
+  output: z.object({
+    features: z.array(z.discriminatedUnion("type", [
+      featureBase.extend({ type: z.literal("toggle"), value: z.boolean() }),
+      featureBase.extend({
+        type: z.literal("select"),
+        value: z.string().nullable(),
+        options: z.array(featureBase),
+      }),
+    ])),
+  }),
+});
+
 export const threadsAsk = defineRpc({
   name: "bytheway.threads.ask",
   input: z
@@ -121,6 +167,9 @@ export const threadsAsk = defineRpc({
           z.object({ kind: z.literal("new") }),
         ])
         .default({ kind: "continue" }),
+      // Omitted uses the host default. Null explicitly follows the main session.
+      profileId: profileIdSchema.nullable().optional(),
+      profileRevision: z.string().length(64).optional(),
       model: z.string().min(1).max(200).optional(),
       modeId: z.string().min(1).max(200).nullable().optional(),
       thinkingOptionId: z.string().min(1).max(200).nullable().optional(),

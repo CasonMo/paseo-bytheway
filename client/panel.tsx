@@ -60,6 +60,7 @@ import {
   FeatureSheet,
   ModeSheet,
   ModelSheet,
+  ProfileSheet,
   QueueSheet,
   RenameSheet,
   RunSettingsSheet,
@@ -145,7 +146,11 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     };
   }, [updateRpc]);
 
-  const clearInput = useCallback(() => setInput(""), []);
+  const [draftVersion, setDraftVersion] = useState(0);
+  const clearInput = useCallback(() => {
+    setInput("");
+    setDraftVersion((version) => version + 1);
+  }, []);
   const { threads, selectedId, setSelectedId, selected, running, statusOf, refresh } =
     useThreadList(agentId, clearInput);
   const {
@@ -157,6 +162,14 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     lockedProvider,
     rememberedModelConfigs,
     modelOverride,
+    profileId,
+    profile,
+    profiles,
+    profilesFailed,
+    profileOpen,
+    openProfilePicker,
+    closeProfilePicker,
+    applyProfile,
     currentModelLabel,
     targetProvider,
     targetThinkingOptions,
@@ -199,7 +212,22 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     featureModalId,
     setFeatureModalId,
     reloadModelConfigs,
-  } = useModelControls({ agentId, selected, selectedId, rememberModelConfig, running });
+  } = useModelControls({
+    agentId,
+    selected,
+    selectedId,
+    rememberModelConfig,
+    running,
+    draftVersion,
+    defaultProfileId: settingsState.status === "ready" ? settingsState.values.defaultProfileId : "",
+    defaultModel: settingsState.status === "ready" ? settingsState.values.defaultModel : "follow",
+  });
+
+  const loadingProfiles = !profiles && !profilesFailed;
+  const pendingLabel = loadingProfiles ? t.profilesLoading : t.profileUnavailable;
+  const profileLabel = profile?.name ?? (profileId ? pendingLabel : t.noProfile);
+  const waitingForProfile =
+    !selected && (settingsState.status === "loading" || Boolean(profileId && loadingProfiles));
 
   const subagents = useSidekickSubagents(selected?.agentId ?? null);
 
@@ -465,13 +493,17 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     [titleSuffixes],
   );
 
-  const sendDisabled = (!input.trim() && pendingAttachments.length === 0) || sending;
+  const sendDisabled = waitingForProfile || (!input.trim() && pendingAttachments.length === 0) || sending;
   const showRunControlsInline = composerRowWidth >= 520;
   const styles = useMemo(() => panelStyles(theme, compact), [theme, compact]);
 
   const send = useCallback(async (activeTurnBehavior?: "queue" | "interrupt") => {
     const question = input.trim();
-    if ((!question && pendingAttachments.length === 0) || sending) return;
+    if (waitingForProfile || (!question && pendingAttachments.length === 0) || sending) return;
+    if (!selected && profileId && !profile) {
+      setSendError(t.profileUnavailable);
+      return;
+    }
     const attachments = pendingAttachments.map(({ kind, fileName, mimeType, data }) => ({
       kind,
       fileName,
@@ -517,6 +549,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               ...(attachments.length > 0 ? { attachments } : {}),
               ...(echoImages ? { echoImages } : {}),
               mode: requestThreadMode,
+              profileId,
+              profileRevision: profile?.revision,
               target:
                 willContinue && selected
                   ? { kind: "continue", threadId: selected.id }
@@ -563,6 +597,9 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     input,
     pendingAttachments,
     sending,
+    profileId,
+    profile,
+    waitingForProfile,
     applyThreadConfig,
     askRpc,
     rebuildRpc,
@@ -906,7 +943,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
             align="left"
             onPress={() => {
               setSelectedId(null);
-              setInput("");
+              clearInput();
             }}
           />
           <View style={{ flex: 1, minWidth: 8 }} />
@@ -1285,6 +1322,19 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                 onPress={attachFiles}
               />
             ) : null}
+            {showRunControlsInline && !selected ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.profile}
+                style={[styles.composerChip, styles.thinkingChip]}
+                onPress={openProfilePicker}
+              >
+                <Text numberOfLines={1} style={styles.modelChipText}>
+                  {profileId ? profileLabel : t.profile}
+                </Text>
+                <Icon name="ChevronDown" size={10} color={theme.colors.foregroundMuted} />
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t.modelsSheet}
@@ -1309,7 +1359,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                 />
               ) : null}
               <Text numberOfLines={1} ellipsizeMode="tail" style={styles.modelChipText}>
-                {currentModelLabel}
+                {!showRunControlsInline && profileId ? profileLabel : currentModelLabel}
               </Text>
               <Icon name="ChevronDown" size={10} color={theme.colors.foregroundMuted} />
             </Pressable>
@@ -1465,6 +1515,17 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         onWithdraw={(item) => void withdrawQueued(item)}
         onPromote={(item) => void promoteQueued(item)}
       />
+      <ProfileSheet
+        open={profileOpen && !selected}
+        onClose={closeProfilePicker}
+        theme={theme}
+        styles={styles}
+        profiles={profiles}
+        failed={profilesFailed}
+        activeId={profileId}
+        onSelect={applyProfile}
+        onFollowMain={followMainModel}
+      />
       <ModelSheet
         open={modelModalOpen}
         onClose={() => setModelModalOpen(false)}
@@ -1475,7 +1536,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         providerCatalog={providerCatalog}
         pickerProvider={pickerProvider}
         onPickerProvider={setPickerProvider}
-        rememberModelConfig={rememberModelConfig}
+        rememberModelConfig={rememberModelConfig && !selected?.fromProfile}
         rememberedModelConfigs={rememberedModelConfigs}
         mainAgent={mainAgent ?? null}
         onFollowMain={followMainModel}
@@ -1486,6 +1547,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         onClose={() => setRunSettingsOpen(false)}
         theme={theme}
         styles={styles}
+        profileLabel={selected ? undefined : profileLabel}
+        onOpenProfile={openProfilePicker}
         currentModelLabel={currentModelLabel}
         thinkingChipLabel={thinkingChipLabel}
         targetThinkingOptions={targetThinkingOptions}

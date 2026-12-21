@@ -1,6 +1,8 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   modelConfigsList,
+  profilesList,
+  profileFeatures,
   threadsArchive,
   threadsAsk,
   threadsCancel,
@@ -46,6 +48,8 @@ import {
   refreshThreadStates,
   startThreadMaintenance,
 } from "./server/thread-recovery";
+import { sanitizeFeatureValues } from "./shared/controls";
+import { getProfile, readProfiles, profileUnavailable } from "./server/profiles";
 import { checkUpdate } from "./server/update";
 import { list as listQueued } from "./server/queue";
 
@@ -66,7 +70,7 @@ export default function contribute(server: PluginServerContext) {
     values: SidekickSettings,
     config: EffectiveAgentConfig,
   ): Promise<void> => {
-    if (!values.rememberModelConfig) return;
+    if (!values.rememberModelConfig || config.fromProfile) return;
     await rememberModelConfigRecord(config.provider, config.model, {
       modeId: config.modeId,
       thinkingOptionId: config.thinkingOptionId,
@@ -101,6 +105,34 @@ export default function contribute(server: PluginServerContext) {
     return {
       threads: threads.map(toThreadView),
       threadStatuses,
+    };
+  });
+
+  server.handle(profilesList, async (_, { paseo }) => {
+    const profiles = await readProfiles(paseo);
+    return { profiles: Array.from(profiles.values(), (profile) => profile.view) };
+  });
+
+  server.handle(profileFeatures, async (input, { paseo }) => {
+    const profile = await getProfile(paseo, input.id, input.revision);
+    const main = await paseo.agents.ref(input.mainAgentId).refresh();
+    if (!main) throw profileUnavailable();
+    const result = await paseo.providers.listFeatures({
+      provider: `${profile.view.provider}/${input.model}`,
+      cwd: main.agent.cwd,
+      modeId: input.modeId ?? undefined,
+      thinkingOptionId: input.thinkingOptionId ?? undefined,
+      providerOptions: profile.options,
+    });
+    const features = result.features ?? [];
+    const values = sanitizeFeatureValues(profile.options, features);
+    return {
+      features: features.map((feature) => {
+        const value = values[feature.id];
+        if (feature.type === "toggle" && typeof value === "boolean") return { ...feature, value };
+        if (feature.type === "select" && typeof value === "string") return { ...feature, value };
+        return feature;
+      }),
     };
   });
 
