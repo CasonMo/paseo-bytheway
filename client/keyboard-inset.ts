@@ -8,3 +8,12 @@
 export function resolveKeyboardInset(keyboardHeight: number, hostGap: number): number {
   return Math.max(0, Math.round(keyboardHeight - hostGap));
 }
+
+export function resolveKeyboardStyles(platform: string, hasAgentChat: boolean, inset: number) {
+  if (inset <= 0) return { root: null, composer: null };
+  // Android 的 AgentChat 即使关闭内置输入框，也会随键盘上移。保持列表高度，只移动插件输入框。
+  if (platform === "android" && hasAgentChat) {
+    return { root: null, composer: { transform: [{ translateY: -inset }] } };
+  }
+  return { root: { marginBottom: inset }, composer: null };
+}

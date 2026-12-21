@@ -18,7 +18,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 - **停止**：先尝试 MCP 辅助取消，5 秒未生效自动提示「打开标签页停止」。
 - **后台任务**：输入框上方显示侧聊 agent 的 background work，可一键停止；打断后的旧工具不会看起来永远卡在 running。
 - **入口可见**：workspace 侧栏行显示侧聊数量 badge；每个主 agent 的 composer 旁有「侧聊」入口。
-- **键盘适配**：iOS、Android 原生应用与触屏 Web 端弹出软键盘时，面板底部输入区自动上抬避开键盘，收起后复原；桌面端不受影响。
+- **键盘适配**：iOS、Android 原生应用与触屏 Web 端弹出软键盘时，输入区自动移到键盘上方，收起后复原。Android 上由 Paseo 调整会话位置，消息可在标签栏与输入区之间滚动。
 - **运行中**：按钮互斥——回答中只显示「停止」，空闲时只显示「发送」；Enter 发送（运行中打断），Shift+Enter 换行，⌘/Ctrl+Enter 排队；输入区上方显示排队数量。
 - **通知**：侧聊在后台完成/失败，或等待工具权限时发送系统通知；点击通知直接打开对应侧聊线程（可在设置关闭）。
 - **模型切换**：新建侧聊可跨 Provider 选模型；已有线程仅支持同一 Provider 内**原地**切换模型（会话保持连续，provider 创建时固定）。切换直接走 Paseo 0.20 的 composer/agent 控制接口，毫秒级生效，不再等待辅助 agent。

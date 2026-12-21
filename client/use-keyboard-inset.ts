@@ -3,7 +3,7 @@ import { Dimensions, Keyboard, Platform, View, type KeyboardEvent } from "react-
 import { resolveKeyboardInset } from "./keyboard-inset";
 
 /**
- * 键盘弹出时把面板底部输入区顶上去，返回需要让出的底部高度（调用方加到根节点 marginBottom）。
+ * 返回插件输入区需要上移的高度。
  * - web（iPad Safari 等）：键盘只收缩 visualViewport，layout viewport 不变，用可视底边实测遮挡。
  * - iOS 原生（Paseo iPad App）：监听键盘事件拿真实键盘高度，减去面板底边到屏幕底的间隙。
  * - Android 原生：监听 keyboardDidShow/DidHide，键盘高度已扣掉系统栏，直接使用。

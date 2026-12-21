@@ -36,6 +36,7 @@ import {
 } from "./attachments";
 import { localizeServerMessage, useLocale, useT } from "./i18n";
 import { messageOf } from "./errors";
+import { resolveKeyboardStyles } from "./keyboard-inset";
 import { useKeyboardInset } from "./use-keyboard-inset";
 import { openSidekickSettings } from "./ui-registration";
 import { SubagentPill } from "./subagents/SubagentPill";
@@ -802,11 +803,14 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
 
   /* ---------------- 渲染 ---------------- */
 
+  const keyboardStyles = resolveKeyboardStyles(
+    Platform.OS,
+    selected?.state === "open" && AgentChatView !== null,
+    keyboardInset,
+  );
+
   return (
-    <View
-      ref={rootRef}
-      style={[styles.root, keyboardInset > 0 ? { marginBottom: keyboardInset } : null]}
-    >
+    <View ref={rootRef} style={[styles.root, keyboardStyles.root]}>
       {headerMenuOpen ? (
         <Pressable
           accessibilityRole="button"
@@ -1155,7 +1159,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       </View>
 
       {/* Composer */}
-      <View style={styles.composer}>
+      <View style={[styles.composer, keyboardStyles.composer]}>
         {queuedMessages.length > 0 ? (
           <Pressable
             accessibilityRole="button"
