@@ -68,7 +68,9 @@ Each side thread is backed by a temporary agent in the same workspace:
   agent to another tool);
 - The thread menu can pin or unpin a thread; pinned threads stay at the top of the list,
   and the pin state is stored in agent metadata so it survives a lost plugin registry;
-- Each thread tab has a ✕ that archives that thread in one click;
+- Each open thread has a tab, with the active thread highlighted. Tap a tab to switch
+  threads or ✕ to archive it. Swipe horizontally to reach more tabs. The + button stays
+  visible as you scroll.
 - When a thread starts with a question, the first side-agent message is that question. An
   empty rebuild sends a short placeholder prompt. The main-session brief and
   continuation/rebuild instructions live in the agent's systemPrompt; the first-turn history

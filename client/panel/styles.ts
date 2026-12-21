@@ -56,7 +56,7 @@ export function panelStyles(theme: PluginTheme, compact: boolean) {
       backgroundColor: theme.colors.surface1,
       paddingHorizontal: 10,
       paddingVertical: 6,
-      flexShrink: 1,
+      flexShrink: 0,
     },
     iconButton: {
       minWidth: compact ? 30 : 32,

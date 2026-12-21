@@ -2,6 +2,19 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import type { ThreadRuntimeStatus, ThreadView } from "../../shared/contracts";
 import type { UIStrings } from "../i18n";
 
+export function openThreadTabs(threads: readonly ThreadView[]): ThreadView[] {
+  return threads.filter((thread) => thread.state === "open");
+}
+
+export function tabScrollOffset(
+  tab: { x: number; width: number },
+  viewportWidth: number,
+  offset: number,
+): number {
+  if (tab.x < offset || tab.width >= viewportWidth) return tab.x;
+  return Math.max(offset, tab.x + tab.width - viewportWidth);
+}
+
 /** Tab / 列表里展示时去掉标题前缀。 */
 export function stripThreadPrefix(title: string): string {
   return title.replace(/^\[侧聊(·Build)?\]\s*/, "");

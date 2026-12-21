@@ -26,7 +26,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 - **Provider 原生控制**：不再用 Chat/Build 归组，而是动态读取 Paseo 的 modes、thinkingOptions 和 features。Codex、Claude、OpenCode、Pi、Qoder 等 provider 返回什么，侧聊就显示什么；没有对应能力的 provider 自动隐藏控件。宽度够时控件平铺在输入框内底排，宽度不够时只保留模型和发送，点模型打开“模型与运行设置”弹层。
 - **思考模式**：输入区「思考」按钮默认跟随主会话；同模型时继承主会话当前思考档，换模型时使用目标模型默认档。已有线程原地切换，subagent ID 不变。
 - **体验**：AI 线程标题（可配置标题模型）、手动重命名、线程标签 ✕ 一键关闭归档、线程列表一键复制 Agent ID、状态圆点、Tab 线程切换、AgentChat 自带贴底滚动、右上角「提 Issue / 提功能」、界面语言跟随 Paseo App、更新横幅；桌面端输入框 Enter 发送、Shift+Enter 换行（与 Paseo 主输入框一致）。
-- **响应式 UI**：顶栏优先展示 agent 标签和加号，宽度不够时把打开标签、会话列表、Issue 和设置收进“…”菜单；图标按钮支持 hover tooltip。
+- **响应式 UI**：顶栏为每个打开的侧聊保留一个标签，高亮当前会话。点击标签切换会话，标签过多时可横向滑动。加号始终可见，窄屏下打开标签页、会话列表、Issue 和设置收进“…”菜单；图标按钮支持 hover tooltip。
 
 ## 命令
 
