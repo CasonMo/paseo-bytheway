@@ -38,7 +38,7 @@ import { localizeServerMessage, useLocale, useT } from "./i18n";
 import { messageOf } from "./errors";
 import { resolveKeyboardStyles } from "./keyboard-inset";
 import { useKeyboardInset } from "./use-keyboard-inset";
-import { openSidekickSettings } from "./ui-registration";
+import { SidekickSettingsScreen } from "./settings-screen";
 import { SubagentPill } from "./subagents/SubagentPill";
 import type { SubagentRow } from "./subagents/model";
 import { useSidekickSubagents } from "./subagents/use-subagents";
@@ -269,16 +269,11 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     });
   }, [t, toast]);
 
-  const openPluginSettings = useCallback(() => {
-    if (!openSidekickSettings()) {
-      toast.show(t.settingsFallbackHint, { variant: "info" });
-    }
-  }, [t, toast]);
-
   /* ---------------- 线程列表 UI 状态 ---------------- */
 
   const [headerWidth, setHeaderWidth] = useState(0);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [threadModalOpen, setThreadModalOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<ThreadView | null>(null);
 
@@ -312,6 +307,11 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
 
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const openPluginSettings = () => {
+    inputRef.current?.blur();
+    setHeaderMenuOpen(false);
+    setSettingsOpen(true);
+  };
   const pendingAttachmentsRef = useRef(pendingAttachments);
   useEffect(() => {
     pendingAttachmentsRef.current = pendingAttachments;
@@ -1054,10 +1054,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                   <Pressable
                     accessibilityRole="button"
                     style={styles.headerMenuItem}
-                    onPress={() => {
-                      setHeaderMenuOpen(false);
-                      openPluginSettings();
-                    }}
+                    onPress={openPluginSettings}
                   >
                     <Icon name="Settings" size={13} color={theme.colors.foregroundMuted} />
                     <Text style={styles.headerMenuItemText}>{t.settings}</Text>
@@ -1491,6 +1488,24 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         </View>
       </View>
 
+      {settingsOpen ? (
+        <View style={styles.settingsPanel} accessibilityViewIsModal>
+          <View style={[styles.header, styles.headerRow]}>
+            <Text style={{ flex: 1, color: theme.colors.foreground }}>{t.settings}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.close}
+              hitSlop={10}
+              onPress={() => setSettingsOpen(false)}
+            >
+              <Text style={{ color: theme.colors.accent }}>{t.close}</Text>
+            </Pressable>
+          </View>
+          <ScrollView keyboardShouldPersistTaps="handled">
+            <SidekickSettingsScreen theme={theme} layout={layout} />
+          </ScrollView>
+        </View>
+      ) : null}
       <ThreadsSheet
         open={threadModalOpen}
         onClose={() => setThreadModalOpen(false)}

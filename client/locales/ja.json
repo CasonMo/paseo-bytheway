@@ -89,7 +89,6 @@
   "searchModels": "モデルを検索…",
   "followMain": "メインセッションに合わせる",
   "noModels": "利用できるモデルがありません。",
-  "settingsFallbackHint": "「設定 → プラグイン → ByTheWay」で設定できます",
   "stoppedToast": "停止しました",
   "archivedToast": "スレッドを停止してアーカイブしました",
   "archiveFailed": "アーカイブできませんでした（{{error}}）",
@@ -209,7 +208,10 @@
     "invalid": "設定データが無効です：",
     "saveFailed": "保存できませんでした：",
     "aboutDesc": "メインセッションを続けながら、同じコンテキストで複数のサイドチャットを開き、実行状況をリアルタイムで確認できます。",
-    "aboutVersion": "ByTheWay サイドチャット（paseo-bytheway v{{version}}）"
+    "aboutVersion": "ByTheWay サイドチャット（paseo-bytheway v{{version}}）",
+    "loadFailed": "設定を読み込めませんでした。",
+    "slowLoad": "設定の読み込みに時間がかかっています。ホストとの接続を確認してください。",
+    "retry": "再試行"
   },
   "update": {
     "bannerTitle": "プラグインの更新があります",

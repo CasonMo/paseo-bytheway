@@ -89,7 +89,6 @@
   "searchModels": "Search models…",
   "followMain": "Follow main session",
   "noModels": "No models available.",
-  "settingsFallbackHint": "Open Settings → Plugins → ByTheWay to configure",
   "stoppedToast": "Stopped",
   "archivedToast": "Thread stopped and archived",
   "archiveFailed": "Archive failed: {{error}}",
@@ -209,7 +208,10 @@
     "invalid": "Invalid settings data: ",
     "saveFailed": "Save failed: ",
     "aboutDesc": "Side chats that never disturb the main session: live execution stream, threads, agent-linked context.",
-    "aboutVersion": "ByTheWay (paseo-bytheway v{{version}})"
+    "aboutVersion": "ByTheWay (paseo-bytheway v{{version}})",
+    "loadFailed": "Could not load settings. ",
+    "slowLoad": "Settings are taking longer than usual. Check the host connection.",
+    "retry": "Retry"
   },
   "update": {
     "bannerTitle": "Plugin update available",

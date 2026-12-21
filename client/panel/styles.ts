@@ -3,6 +3,15 @@ import type { PluginTheme } from "@getpaseo/plugin";
 export function panelStyles(theme: PluginTheme, compact: boolean) {
   return {
     root: { flex: 1, backgroundColor: theme.colors.surface0 },
+    settingsPanel: {
+      position: "absolute" as const,
+      top: 0,
+      bottom: 0,
+      left: 0,
+      right: 0,
+      zIndex: 300,
+      backgroundColor: theme.colors.surface0,
+    },
     header: {
       // 高于 transcript，避免下拉菜单和 hover tip 被 AgentChat 盖住。
       position: "relative" as const,

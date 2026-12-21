@@ -12,12 +12,8 @@ import { IMAGE_ECHO_KIND } from "../shared/timeline-kinds";
 import { imageEchoSchema, ImageEchoItem } from "./image-echo";
 import { registerImagePreview } from "./image-preview";
 
-let client: PluginClientContext | null = null;
-
 /** 注册全部客户端贡献（面板 / 命令中心 / 斜杠命令 / 设置页）。文案由宿主按 App 语言解析。 */
 export function registerSidekickUi(context: PluginClientContext): () => void {
-  client = context;
-
   const cleanups: Array<() => void> = [];
   const pills = new Map<string, { remove(): void }>();
 
@@ -258,17 +254,5 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
     for (const dispose of cleanups) dispose();
     for (const agentId of [...pills.keys()]) removePill(agentId);
     disposeSidekickCounts();
-    client = null;
   };
-}
-
-/** 从面板打开本插件的设置页（client.openSettings）。返回是否成功。 */
-export function openSidekickSettings(): boolean {
-  try {
-    if (!client) return false;
-    client.openSettings("bytheway-settings");
-    return true;
-  } catch {
-    return false;
-  }
 }

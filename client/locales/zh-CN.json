@@ -89,7 +89,6 @@
   "searchModels": "搜索模型…",
   "followMain": "跟随主会话",
   "noModels": "没有可用模型。",
-  "settingsFallbackHint": "请在「设置 → 插件 → ByTheWay 侧聊」中打开设置",
   "stoppedToast": "已停止",
   "archivedToast": "线程已停止并归档",
   "archiveFailed": "归档失败：{{error}}",
@@ -209,7 +208,10 @@
     "invalid": "设置数据无效：",
     "saveFailed": "保存失败：",
     "aboutDesc": "不打断主会话的旁路侧聊：实时执行流、多线程、agent 直连上下文。RPC 直连 daemon，转录不落盘。",
-    "aboutVersion": "ByTheWay 侧聊（paseo-bytheway v{{version}}）"
+    "aboutVersion": "ByTheWay 侧聊（paseo-bytheway v{{version}}）",
+    "loadFailed": "加载设置失败：",
+    "slowLoad": "设置加载时间较长，请检查主机连接。",
+    "retry": "重试"
   },
   "update": {
     "bannerTitle": "插件有更新",

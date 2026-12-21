@@ -108,7 +108,9 @@ The panel, command descriptions and settings follow the Paseo app language. Engl
 
 ## Settings
 
-Settings → Plugins → ByTheWay 侧聊:
+Open the gear or **More actions → Settings** in the side panel. Close settings to return
+to your draft. Retry becomes available if loading fails or takes longer than eight seconds.
+You can also open **Settings → Plugins → ByTheWay** in Paseo.
 
 - **Default profile** takes precedence over the default model for new threads from the
   panel, `/btw-new` and `/btw`. Choose **Use default model** to clear it. If a profile changes

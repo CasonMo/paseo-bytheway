@@ -100,7 +100,6 @@ export interface UIStrings {
   searchModels: string;
   followMain: string;
   noModels: string;
-  settingsFallbackHint: string;
 
   stoppedToast: string;
   archivedToast: string;
@@ -255,7 +254,6 @@ export function useT(): UIStrings {
       searchModels: t("searchModels"),
       followMain: t("followMain"),
       noModels: t("noModels"),
-      settingsFallbackHint: t("settingsFallbackHint"),
 
       stoppedToast: t("stoppedToast"),
       archivedToast: t("archivedToast"),

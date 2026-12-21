@@ -1,6 +1,6 @@
 {
   "name": "paseo-bytheway",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
@@ -43,7 +43,7 @@
     "vitest": "^4.1.6",
     "zod": "^4.4.3"
   },
-  "description": "Start side chats with /btw using a saved Paseo agent profile or a model. Set a default profile, adjust run settings, attach files and images, queue messages, and follow tools, subagents and approvals in real time.",
+  "description": "Start side chats with /btw using a saved Paseo agent profile or a model. Set a default profile in the side panel, adjust run settings, attach files and images, queue messages, and follow tools, subagents and approvals in real time.",
   "license": "MIT",
   "repository": {
     "type": "git",

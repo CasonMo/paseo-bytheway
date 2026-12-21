@@ -1,7 +1,6 @@
-import { type PluginSurfaceProps, useSettings } from "@getpaseo/plugin/client";
-import { useTranslation } from "@getpaseo/plugin/client";
+import { type PluginSurfaceProps, useSettings, useTranslation } from "@getpaseo/plugin/client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { SettingsInput, SettingsSection, SettingsSelect, SettingsSwitch } from "./host-ui";
 import { useProfiles } from "./use-profiles";
 import { messages } from "./messages";
@@ -17,9 +16,9 @@ const intRanges: Partial<Record<FieldKey, { min: number; max: number }>> = {
   maxConcurrentTotal: { min: 1, max: 16 },
 };
 
-export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
+export function SidekickSettingsScreen({ theme, layout }: Pick<PluginSurfaceProps, "theme" | "layout">) {
   const settings = useSettings(sidekickSettings);
-  const { profiles, failed } = useProfiles();
+  const { profiles, failed: profilesFailed } = useProfiles();
   const serverValues = settings.status === "ready" ? settings.values : null;
   const [draft, setDraft] = useState<SidekickSettings | null>(null);
   const draftRef = useRef<SidekickSettings | null>(null);
@@ -35,6 +34,16 @@ export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const { t } = useTranslation(messages);
 
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [slowLoad, setSlowLoad] = useState(false);
+
+  useEffect(() => {
+    if (settings.status !== "loading") {
+      setSlowLoad(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowLoad(true), 8000);
+    return () => clearTimeout(timer);
+  }, [settings.status]);
 
   useEffect(() => {
     if (!serverValues || dirtyRef.current || savingRef.current) return;
@@ -51,7 +60,8 @@ export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
     savingRef.current = true;
     dirtyRef.current = false;
     try {
-      await settings.save(next, settings.revision);
+      const saved = await settings.save(next, settings.revision);
+      if (!saved) dirtyRef.current = true;
       setSaveError(null);
     } catch (error) {
       dirtyRef.current = true;
@@ -102,7 +112,7 @@ export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const styles = useMemo(
     () => ({
       screen: {
-        flex: 1,
+        flexGrow: 1,
         backgroundColor: theme.colors.surface0,
         padding: layout.compact ? 12 : 20,
         gap: 12,
@@ -113,37 +123,48 @@ export function SidekickSettingsScreen({ theme, layout }: PluginSurfaceProps) {
     [theme, layout.compact],
   );
 
-  if (!ready || !values) {
+  if (settings.status !== "ready" || !values) {
+    const failed = settings.status === "error" || settings.status === "invalid";
+    const pendingText = slowLoad ? t("set.slowLoad") : t("set.loading");
+    const label = settings.status === "invalid" ? t("set.invalid") : t("set.loadFailed");
     return (
       <View style={styles.screen}>
-        <Text style={styles.hint}>
-          {settings.status === "invalid"
-            ? `${t("set.invalid")}${settings.error}`
-            : t("set.loading")}
+        <Text style={failed ? styles.error : styles.hint}>
+          {failed ? label + settings.error : pendingText}
         </Text>
+        {failed || slowLoad ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void settings.reload()}
+            style={{ alignSelf: "flex-start", paddingVertical: 10 }}
+          >
+            <Text style={{ color: theme.colors.accent }}>{t("set.retry")}</Text>
+          </Pressable>
+        ) : null}
       </View>
     );
   }
 
+  const errorMessage = saveError ?? settings.saveError;
   const profileOptions = (profiles ?? []).map((profile) => ({
     label: profile.name + " · " + profile.provider,
     value: profile.id,
   }));
   if (values.defaultProfileId && !profileOptions.some((option) => option.value === values.defaultProfileId)) {
     profileOptions.unshift({
-      label: t(profiles || failed ? "profileUnavailable" : "set.loading"),
+      label: t(profiles || profilesFailed ? "profileUnavailable" : "set.loading"),
       value: values.defaultProfileId,
     });
   }
 
   return (
     <View style={styles.screen}>
-      {saveError ? <Text style={styles.error}>{`${t("set.saveFailed")}${saveError}`}</Text> : null}
+      {errorMessage ? <Text style={styles.error}>{`${t("set.saveFailed")}${errorMessage}`}</Text> : null}
 
       <SettingsSection title={t("set.newDefaults")} info={t("set.newDefaultsHint")}>
         <SettingsSelect
           label={t("set.defaultProfile")}
-          hint={failed ? t("profilesFailed") : t("set.defaultProfileHint")}
+          hint={profilesFailed ? t("profilesFailed") : t("set.defaultProfileHint")}
           value={values.defaultProfileId}
           options={[
             { label: t("set.useDefaultModel"), value: "" },
