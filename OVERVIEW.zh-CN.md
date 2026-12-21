@@ -38,7 +38,7 @@
 - 桌面端底部输入框 Enter 发送（运行中打断），Shift+Enter 换行，⌘/Ctrl+Enter 排队；
 - **附件**：回形针按钮可选择图片或文件，桌面端也可直接从剪贴板粘贴图片/文件。图片走 Paseo 原生图片通道直达模型，并由插件 timeline 缩略图回显；其它文件落盘到插件数据目录后以路径引用，由侧聊 agent 用自己的文件工具读取（与 Paseo 主输入框一致）。每条消息最多 8 个附件、单文件 ≤ 10MB、合计 ≤ 20MB；可以不输文字只发附件。选择/粘贴附件目前仅桌面（web）端支持；
 - 回答中输入框按钮只显示「停止」（空闲时只显示「发送」）；Enter 发送（运行中打断），⌘/Ctrl+Enter 排队，输入区上方实时显示排队数量；
-- 会话固定由宿主 `AgentChat` 渲染：Gen-UI 块、工具卡片、diff、审批、附件都与 agent tab 一致；插件保留自己的输入框（模型/思考/Mode/Feature、附件、排队、stop）和输入框上方的 Subagent/后台任务胶囊。“主会话”胶囊已移除，AgentChat 自带父代理入口；界面语言跟随 Paseo App 语言；
+- 会话固定由宿主 `AgentChat` 渲染：Gen-UI 块、工具卡片、diff、审批、附件都与 agent tab 一致；插件保留自己的输入框（模型/思考/Mode/Feature、附件、排队、stop）和输入框上方的 Subagent/后台任务胶囊。“主会话”胶囊已移除，AgentChat 自带父代理入口；界面、命令说明和设置跟随 Paseo App 语言，支持简体中文、英语、日语和韩语，其他语言回退到英语。
 - 面板顶部会提示 GitHub main 上是否有新版本及所需 Paseo 版本（需在终端执行 `paseo plugin update paseo-bytheway`）。
 
 ## 设置

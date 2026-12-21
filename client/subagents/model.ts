@@ -113,7 +113,7 @@ export function paseoSubagentRow(
   parentAgentId: string,
   now = Date.now(),
 ): SubagentRow {
-  const title = readNonEmptyString(agent.title) ?? "Subagent";
+  const title = readNonEmptyString(agent.title) ?? "";
   const subtitle = uniqueParts([
     readNonEmptyString(agent.model),
     readNonEmptyString(agent.provider),
@@ -138,7 +138,7 @@ export function paseoSubagentRow(
 export function providerSubagentRow(descriptor: ProviderSubagentDescriptorLike): SubagentRow {
   const title = readNonEmptyString(descriptor.description)
     ?? readNonEmptyString(descriptor.title)
-    ?? "Subagent";
+    ?? "";
   const type = readNonEmptyString(descriptor.title);
   const subtitle = uniqueParts([
     readNonEmptyString(descriptor.subtitle),

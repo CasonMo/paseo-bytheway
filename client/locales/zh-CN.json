@@ -145,7 +145,12 @@
     "cmdSettings": "ByTheWay 设置",
     "slashBtw": "侧聊：从主会话旁路提问（继续当前侧聊；仅文本，图片请从侧聊面板添加）",
     "slashBtwNew": "侧聊：新开一条侧聊线程（仅文本，图片请从侧聊面板添加）",
-    "slashFork": "把当前会话克隆成一个新的并行会话"
+    "slashFork": "把当前会话克隆成一个新的并行会话",
+    "forkTitle": "分支会话 · {{title}}",
+    "forkTranscript": "会话记录 · {{title}}",
+    "forkIntro": "以下是从会话「{{title}}」克隆的对话记录",
+    "forkUser": "用户",
+    "forkAssistant": "助手"
   },
   "set": {
     "newDefaults": "新线程默认",
@@ -210,5 +215,30 @@
     "bannerTitle": "插件有更新",
     "bannerBody": "{{current}} → {{latest}} · 需要 Paseo {{paseo}}",
     "bannerDismiss": "知道了"
+  },
+  "subagentFallback": "子代理",
+  "errors": {
+    "thread-stopped": "侧聊已停止，请重建或新开线程。",
+    "thread-not-found": "线程不存在。",
+    "main-agent-missing": "主会话不可用。",
+    "main-workspace-missing": "主会话没有所属工作区。",
+    "profile-unavailable": "配置已变更或不可用，请重新选择 Profile 或模型，或在设置中清除默认 Profile。",
+    "provider-locked": "请新开线程切换提供方。",
+    "concurrency-limit": "已达并发上限，请等待正在运行的侧聊完成。",
+    "thread-running": "请先停止运行中的侧聊再重建。",
+    "cancel-helper-failed": "取消请求失败。",
+    "not-running": "侧聊当前未运行。",
+    "control-switch-failed": "运行配置切换失败，请在侧聊面板重试。",
+    "provider-mode-missing": "无法确定提供方的默认模式。",
+    "archived": "已归档",
+    "sessionMissing": "会话不存在",
+    "sessionArchived": "会话已归档或不存在",
+    "cancelRequested": "已发起取消请求（实验性），5 秒后仍未停止请在标签页中停止。",
+    "modelSwitch": "模型切换失败，请重试或新开线程。",
+    "thinkingSwitch": "思考档切换失败，请尝试其他档位或打开会话标签页。",
+    "featureSwitch": "功能项切换失败，请在侧聊面板重试。",
+    "modeSwitch": "模式切换失败，请重试或在会话标签页中切换。",
+    "toolsUnavailable": "该主机的 Paseo 工具不可用，请启用 daemon.mcp.injectIntoAgents。",
+    "queuedMissing": "未找到排队的消息。"
   }
 }

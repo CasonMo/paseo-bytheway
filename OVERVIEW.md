@@ -37,6 +37,8 @@ Each side thread is backed by a temporary agent in the same workspace:
 
 ## Usage
 
+The panel, command descriptions and settings follow the Paseo app language. English, Simplified Chinese, Japanese and Korean are supported, with English as the fallback.
+
 - `/btw <question>` continues the current side thread (or starts one); a bare `/btw` just
   opens the panel without creating anything; `/btw-new <question>` starts a new one, and
   a bare `/btw-new` opens a fresh thread draft so you can pick a saved profile or a model first;

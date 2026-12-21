@@ -336,6 +336,7 @@ export function SubagentPill({
             keyboardShouldPersistTaps="handled"
           >
             {rows.map((row) => {
+              const title = row.title || t.subagentFallback;
               const busy = busyId === row.id;
               const actionsDisabled = busyId !== null || archivingFinished;
               const color = bucketColor(row.bucket, theme);
@@ -355,7 +356,7 @@ export function SubagentPill({
                 >
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`${row.title} · ${statusLabel(row, t)}`}
+                    accessibilityLabel={`${title} · ${statusLabel(row, t)}`}
                     onPress={() => {
                       setOpen(false);
                       onOpenRow(row);
@@ -377,7 +378,7 @@ export function SubagentPill({
                         numberOfLines={1}
                         style={{ color: theme.colors.foreground, fontSize: compact ? 12 : 12.5 }}
                       >
-                        {row.title}
+                        {title}
                       </Text>
                       {row.subtitle ? (
                         <Text
@@ -395,7 +396,7 @@ export function SubagentPill({
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
                       <TooltipIconButton
                         theme={theme}
-                        label={`${t.subagentsDetach} ${row.title}`}
+                        label={`${t.subagentsDetach} ${title}`}
                         icon="Unlink"
                         iconSize={12}
                         iconColor={theme.colors.foregroundMuted}
@@ -406,7 +407,7 @@ export function SubagentPill({
                       />
                       <TooltipIconButton
                         theme={theme}
-                        label={`${t.subagentsArchive} ${row.title}`}
+                        label={`${t.subagentsArchive} ${title}`}
                         icon="Archive"
                         iconSize={12}
                         iconColor={theme.colors.foregroundMuted}

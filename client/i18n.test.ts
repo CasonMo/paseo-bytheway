@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { localizeServerMessage } from "./i18n";
-import en from "./locales/en.json";
-import zhCN from "./locales/zh-CN.json";
+import { resources } from "./messages";
 
 function keyPaths(value: unknown, prefix = ""): string[] {
   if (value && typeof value === "object" && !Array.isArray(value)) {
@@ -13,18 +12,28 @@ function keyPaths(value: unknown, prefix = ""): string[] {
 }
 
 describe("locale resources", () => {
-  it("en and zh-CN define exactly the same keys", () => {
-    expect(keyPaths(en).sort()).toEqual(keyPaths(zhCN).sort());
+  it.each(Object.entries(resources))("%s has all English keys and placeholders", (locale, resource) => {
+    const paths = keyPaths(resources.en);
+    expect(keyPaths(resource).sort()).toEqual([...paths].sort());
+    function placeholders(catalog: typeof resources.en, path: string) {
+      const text = path.split(".").reduce<unknown>(
+        (node, key) => (node as Record<string, unknown>)[key], catalog,
+      );
+      return String(text).match(/{{[^}]+}}/g)?.sort() ?? [];
+    }
+    for (const path of paths) {
+      expect(placeholders(resource, path), locale + "." + path).toEqual(placeholders(resources.en, path));
+    }
   });
 
   it("every locale value is a non-empty string", () => {
-    for (const resource of [en, zhCN]) {
+    for (const resource of Object.values(resources)) {
       for (const path of keyPaths(resource)) {
         const value = path
           .split(".")
           .reduce<unknown>((node, key) => (node as Record<string, unknown>)[key], resource);
         expect(typeof value, path).toBe("string");
-        expect((value as string).length, path).toBeGreaterThan(0);
+        expect((value as string).trim().length, path).toBeGreaterThan(0);
       }
     }
   });
@@ -36,6 +45,16 @@ describe("localizeServerMessage", () => {
     expect(localizeServerMessage("思考档切换未生效（当前仍是 low）", "en")).toContain("Thinking level switch failed");
     expect(localizeServerMessage("功能项 plan_mode 切换未生效", "en")).toContain("Feature switch failed");
     expect(localizeServerMessage("模式切换未生效（当前仍是 auto）", "en")).toContain("Mode switch failed");
+  });
+
+  it.each(["ja", "ko"] as const)("handles %s error codes and legacy status text", (lang) => {
+    const catalog = resources[lang];
+    const locale = lang === "ja" ? "ja-JP" : "ko-KR";
+    expect(localizeServerMessage("[[bytheway:profile-unavailable]] 选择配置", locale))
+      .toBe(catalog.errors["profile-unavailable"]);
+    expect(localizeServerMessage("功能项切换未生效", lang)).toBe(catalog.errors.featureSwitch);
+    expect(localizeServerMessage("已停止", locale)).toBe(catalog.statusStopped);
+    expect(localizeServerMessage("External error", locale)).toBe("External error");
   });
 
   it("leaves Chinese messages unchanged", () => {
