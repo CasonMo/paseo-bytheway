@@ -1,5 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { resolveKeyboardInset } from "./keyboard-inset";
+import { resolveKeyboardInset, resolveKeyboardStyles } from "./keyboard-inset";
+
+describe("resolveKeyboardStyles", () => {
+  it("moves only the plugin composer when Android AgentChat lifts the conversation", () => {
+    const styles = resolveKeyboardStyles("android", true, 320);
+    expect(styles.root).toBeNull();
+    expect(styles.composer).toEqual({ transform: [{ translateY: -320 }] });
+  });
+
+  it("keeps Android placeholders above the composer without AgentChat", () => {
+    expect(resolveKeyboardStyles("android", false, 320)).toEqual({
+      root: { marginBottom: 320 },
+      composer: null,
+    });
+  });
+
+  it.each(["ios", "web"])("keeps the measured panel inset on %s", (platform) => {
+    expect(resolveKeyboardStyles(platform, true, 286)).toEqual({
+      root: { marginBottom: 286 },
+      composer: null,
+    });
+  });
+
+  it("clears both offsets when the keyboard closes", () => {
+    expect(resolveKeyboardStyles("android", true, 0)).toEqual({ root: null, composer: null });
+  });
+});
 
 describe("resolveKeyboardInset", () => {
   it("uses the raw Android keyboard height above the system bars", () => {
