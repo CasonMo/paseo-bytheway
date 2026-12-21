@@ -1,7 +1,7 @@
 import type { PluginAgentPanelProps } from "@getpaseo/plugin/client";
 import { usePaseo, useRpc, useSettings } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { Image, Platform, Pressable, Text, View } from "react-native";
+import { Image, Platform, Pressable, Text, View, type LayoutRectangle } from "react-native";
 import {
   threadsArchive,
   threadsAsk,
@@ -23,7 +23,7 @@ import {
   MAX_ATTACHMENT_COUNT,
   MAX_TOTAL_ATTACHMENT_BYTES,
 } from "../shared/attachments";
-import { AgentChat, Icon, openExternalUrl, ProviderIcon, TextInput, useToast } from "./host-ui";
+import { AgentChat, Icon, openExternalUrl, ProviderIcon, ScrollView, TextInput, useToast } from "./host-ui";
 import { TooltipIconButton } from "./tooltip-icon-button";
 import {
   AttachmentError,
@@ -43,7 +43,13 @@ import type { SubagentRow } from "./subagents/model";
 import { useSidekickSubagents } from "./subagents/use-subagents";
 import { newRequestId } from "./request-id";
 import { panelStyles } from "./panel/styles";
-import { displayThreadTitle, statusMeta, threadTitleSuffixes } from "./panel/utils";
+import {
+  displayThreadTitle,
+  openThreadTabs,
+  statusMeta,
+  tabScrollOffset,
+  threadTitleSuffixes,
+} from "./panel/utils";
 import { useThreadList } from "./panel/use-thread-list";
 import { useModelControls } from "./panel/use-model-controls";
 import { FeatureControl } from "./panel/feature-control";
@@ -429,16 +435,28 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     if (showHeaderActions) setHeaderMenuOpen(false);
   }, [showHeaderActions]);
 
-  const tabThreads = useMemo(() => {
-    const max = compact || headerWidth < 500 ? 1 : 2;
-    // tab 行只展示 open 线程；已归档（stopped）的从「更多会话」进
-    const open = threads.filter((thread) => thread.state === "open");
-    const head = open.slice(0, max);
-    if (selected && selected.state === "open" && !head.some((thread) => thread.id === selected.id)) {
-      return [...open.slice(0, max - 1), selected];
+  const tabThreads = useMemo(() => openThreadTabs(threads), [threads]);
+  const tabStrip = useRef<ComponentRef<typeof ScrollView>>(null);
+  const tabLayouts = useRef(new Map<string, LayoutRectangle>());
+  const tabOffset = useRef(0);
+  const [tabStripWidth, setTabStripWidth] = useState(0);
+
+  // 只在选中或布局变化时滚动，让用户可以自由滑到其他标签。
+  const revealSelectedTab = useCallback(() => {
+    const tab = selectedId && tabLayouts.current.get(selectedId);
+    if (!tab || !tabStripWidth) return;
+    const x = tabScrollOffset(tab, tabStripWidth, tabOffset.current);
+    if (x !== tabOffset.current) tabStrip.current?.scrollTo({ x, animated: false });
+  }, [selectedId, tabStripWidth]);
+
+  useEffect(revealSelectedTab, [revealSelectedTab]);
+
+  useEffect(() => {
+    const openIds = new Set(tabThreads.map((thread) => thread.id));
+    for (const id of tabLayouts.current.keys()) {
+      if (!openIds.has(id)) tabLayouts.current.delete(id);
     }
-    return head;
-  }, [threads, selected, compact, headerWidth]);
+  }, [tabThreads]);
 
   const titleSuffixes = useMemo(() => threadTitleSuffixes(threads), [threads]);
   const displayTitle = useCallback(
@@ -804,56 +822,75 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
           onLayout={(event) => setHeaderWidth(event.nativeEvent.layout.width)}
         >
           {threads.length === 0 ? (
-            <Text numberOfLines={1} style={styles.muted}>
+            <Text numberOfLines={1} style={[styles.muted, { flexShrink: 1 }]}>
               {t.noThreads}
             </Text>
           ) : (
-            tabThreads.map((thread) => {
-              const active = thread.id === selectedId;
-              const meta = statusMeta(statusOf(thread), theme, t);
-              return (
-                <Pressable
-                  key={thread.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={displayTitle(thread)}
-                  style={[
-                    styles.tab,
-                    active
-                      ? {
-                          borderColor: theme.colors.accent,
-                          backgroundColor: theme.colors.surface2,
-                        }
-                      : null,
-                  ]}
-                  onPress={() => setSelectedId(thread.id)}
-                >
-                  <View
-                    style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: meta.color }}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      color: active ? theme.colors.accent : theme.colors.foregroundMuted,
-                      fontSize: compact ? 11.5 : 12,
-                      maxWidth: compact ? 96 : 110,
+            <ScrollView
+              ref={tabStrip}
+              horizontal
+              keyboardShouldPersistTaps="handled"
+              showsHorizontalScrollIndicator={false}
+              style={{ flexGrow: 0, flexShrink: 1, minWidth: 0 }}
+              contentContainerStyle={styles.headerRow}
+              onLayout={(event) => setTabStripWidth(event.nativeEvent.layout.width)}
+              onScroll={(event) => {
+                tabOffset.current = event.nativeEvent.contentOffset.x;
+              }}
+              scrollEventThrottle={16}
+            >
+              {tabThreads.map((thread) => {
+                const active = thread.id === selectedId;
+                const meta = statusMeta(statusOf(thread), theme, t);
+                return (
+                  <Pressable
+                    key={thread.id}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    onLayout={(event) => {
+                      tabLayouts.current.set(thread.id, event.nativeEvent.layout);
+                      if (active) revealSelectedTab();
                     }}
+                    accessibilityLabel={displayTitle(thread)}
+                    style={[
+                      styles.tab,
+                      active
+                        ? {
+                            borderColor: theme.colors.accent,
+                            backgroundColor: theme.colors.surface2,
+                          }
+                        : null,
+                    ]}
+                    onPress={() => setSelectedId(thread.id)}
                   >
-                    {displayTitle(thread)}
-                  </Text>
-                  <TooltipIconButton
-                    theme={theme}
-                    label={t.closeTab}
-                    icon="X"
-                    iconSize={11}
-                    iconColor={theme.colors.foregroundMuted}
-                    style={{ padding: 2 }}
-                    placement="bottom"
-                    align="center"
-                    onPress={() => void archiveSelected(thread.id)}
-                  />
-                </Pressable>
-              );
-            })
+                    <View
+                      style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: meta.color }}
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        color: active ? theme.colors.accent : theme.colors.foregroundMuted,
+                        fontSize: compact ? 11.5 : 12,
+                        maxWidth: compact ? 96 : 110,
+                      }}
+                    >
+                      {displayTitle(thread)}
+                    </Text>
+                    <TooltipIconButton
+                      theme={theme}
+                      label={t.closeTab}
+                      icon="X"
+                      iconSize={11}
+                      iconColor={theme.colors.foregroundMuted}
+                      style={{ padding: 2 }}
+                      placement="bottom"
+                      align="center"
+                      onPress={() => void archiveSelected(thread.id)}
+                    />
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           )}
           <TooltipIconButton
             theme={theme}

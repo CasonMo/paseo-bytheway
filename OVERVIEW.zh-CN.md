@@ -31,7 +31,7 @@
 - Command Center 可打开「ByTheWay 侧聊」面板与设置页；
 - 线程下拉列表可一键复制该线程的 Agent ID（用于把 agent 交给其它工具）；
 - 线程菜单可置顶/取消置顶；置顶线程始终排在线程列表最前，并写入 agent metadata，可在插件数据丢失后恢复；
-- 每个线程标签自带 ✕，一键关闭（归档）该线程；
+- 每个打开的线程都有独立标签，当前线程高亮。点击标签切换线程，点击 ✕ 归档。标签过多时可横向滑动，加号始终可见。
 - 带问题创建时首条侧聊消息就是用户问题；空问题重建会发送一条简短占位提示。主会话概览和接续/重建说明放在 side agent 的 systemPrompt 里；首轮历史快照作为 `main-session-context.md` 附件显示在 AgentChat 会话中；
 - 右上角提供本仓库的 GitHub Issue 入口（「提 Issue / 提功能」）——仅在你点击时经系统浏览器打开；桌面端图标按钮支持 hover tooltip；
 - 桌面端底部输入框 Enter 发送（运行中打断），Shift+Enter 换行，⌘/Ctrl+Enter 排队；
