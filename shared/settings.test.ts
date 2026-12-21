@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { sidekickSettings } from "./settings";
 
 describe("sidekick settings", () => {
+  it("keeps the default model when upgrading settings without a profile", () => {
+    const old = { defaultModel: "example/model" };
+    const values = sidekickSettings.schema.parse(sidekickSettings.migrate?.(old, 8));
+    expect(values).toMatchObject({ ...old, defaultProfileId: "" });
+    expect(sidekickSettings.schema.safeParse({ defaultProfileId: "x".repeat(201) }).success).toBe(false);
+  });
+
   it("remembers model configs by default", () => {
     expect(sidekickSettings.schema.parse({}).rememberModelConfig).toBe(true);
   });

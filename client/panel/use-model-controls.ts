@@ -1,6 +1,8 @@
 import { useAgent, useComposers, usePaseo } from "@getpaseo/plugin/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type ThreadMode, type ThreadView } from "../../shared/contracts";
+import { useProfiles } from "../use-profiles";
+import { profileModel } from "../../shared/profile-model";
+import { type ProfileView, type ThreadMode, type ThreadView } from "../../shared/contracts";
 import {
   agentFeatureValues,
   defaultProviderModeId,
@@ -39,6 +41,9 @@ export function useModelControls(input: {
   agentId: string;
   selected: ThreadView | null;
   selectedId: string | null | undefined;
+  defaultProfileId: string;
+  defaultModel: string;
+  draftVersion: number;
   rememberModelConfig: boolean;
   running: boolean;
 }) {
@@ -93,10 +98,34 @@ export function useModelControls(input: {
   const { rememberedModelConfigs, loadModelConfigs } = useModelMemory(rememberModelConfig);
 
   const [modelOverride, setModelOverride] = useState<string | null>(null);
-  const [thinkingChoice, setThinkingChoice] = useState<ThinkingChoice>({ mode: "follow" });
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileRefresh, setProfileRefresh] = useState(0);
+  const { profiles, failed: profilesFailed } = useProfiles(
+    !selected && (Boolean(input.defaultProfileId) || profileRefresh > 0),
+    profileRefresh,
+    input.draftVersion,
+  );
+  // Undefined uses the saved defaults. Null is an explicit model or Follow main.
+  const [profileOverride, setProfileOverride] = useState<string | null>();
+  const draftProfileId =
+    profileOverride === undefined ? input.defaultProfileId || undefined : profileOverride;
+  const profileId = selected ? undefined : draftProfileId;
+  const profile = profiles?.find((entry) => entry.id === profileId);
+  const [profileEdits, setProfileEdits] = useState<{
+    modeId?: string | null;
+    thinking?: ThinkingChoice;
+    features?: Record<string, string | boolean>;
+  }>({});
+  const [rawThinkingChoice, setThinkingChoice] = useState<ThinkingChoice>({ mode: "follow" });
   const [thinkingModalOpen, setThinkingModalOpen] = useState(false);
-  const [selectedModeId, setSelectedModeId] = useState<string | null>(null);
-  const [featureValues, setFeatureValues] = useState<Record<string, unknown>>({});
+  const [rawModeId, setSelectedModeId] = useState<string | null>(null);
+  const [rawFeatureValues, setFeatureValues] = useState<Record<string, unknown>>({});
+  const thinkingChoice: ThinkingChoice = profile
+    ? profileEdits.thinking ?? { mode: "option", id: profile.thinkingOptionId }
+    : rawThinkingChoice;
+  const profileModeId = profileEdits.modeId === undefined ? profile?.modeId : profileEdits.modeId;
+  const selectedModeId = profile ? profileModeId ?? null : rawModeId;
+  const featureValues = profile ? profileEdits.features ?? {} : rawFeatureValues;
   const [modeTouched, setModeTouched] = useState(false);
   const [featuresTouched, setFeaturesTouched] = useState(false);
   const [modeModalOpen, setModeModalOpen] = useState(false);
@@ -113,12 +142,24 @@ export function useModelControls(input: {
 
   useEffect(() => {
     setModelOverride(null);
+    setProfileOverride(undefined);
+    setProfileRefresh(0);
+    setProfileEdits({});
+    setProfileOpen(false);
     setModeTouched(false);
     setFeaturesTouched(false);
     restoredModelKeyRef.current = null;
-  }, [selectedId]);
+  }, [agentId, selectedId, input.draftVersion]);
 
-  const splitOverride = modelOverride ? splitModel(modelOverride) : null;
+  useEffect(() => {
+    setProfileEdits({});
+  }, [profile?.revision]);
+
+  const defaultModel = input.defaultModel.trim();
+  const configuredModel =
+    !selected && profileId === undefined && defaultModel !== "follow" ? defaultModel : "";
+  const rawModel = modelOverride ?? configuredModel;
+  const splitOverride = rawModel ? splitModel(rawModel) : null;
   const providerLocked = selected != null;
   const lockedProvider = selected?.provider ?? null;
   const modelChangedSameProvider =
@@ -131,19 +172,19 @@ export function useModelControls(input: {
     splitOverride != null &&
     splitOverride.provider != null &&
     splitOverride.provider !== selected.provider;
-  const targetProvider = providerLocked
-    ? (splitOverride?.provider ?? selected?.provider ?? null)
-    : (splitOverride?.provider ?? mainAgent?.provider ?? null);
-  const targetModel = providerLocked
-    ? (splitOverride?.model ?? selected?.model ?? "")
-    : (splitOverride?.model ?? mainAgent?.model ?? "");
+  const targetProvider =
+    profile?.provider ?? splitOverride?.provider ?? selected?.provider ?? mainAgent?.provider ?? null;
+  const models = providerCatalog.find((entry) => entry.id === targetProvider)?.models;
+  const targetModel = profile
+    ? profileModel(profile, mainAgent, models)
+    : splitOverride?.model ?? selected?.model ?? mainAgent?.model ?? "";
   const targetMatchesMain =
+    !profile &&
+    !selected?.fromProfile &&
     Boolean(mainAgent?.provider) &&
     targetProvider === mainAgent?.provider &&
     targetModel === (mainAgent?.model ?? "");
-  const targetModelOption = providerCatalog
-    .find((entry) => entry.id === targetProvider)
-    ?.models.find((model) => model.id === targetModel);
+  const targetModelOption = models?.find((model) => model.id === targetModel);
   const targetThinkingOptions = targetModelOption?.thinkingOptions ?? NO_THINKING_OPTIONS;
   const mainModelOption = providerCatalog
     .find((entry) => entry.id === mainAgent?.provider)
@@ -171,10 +212,12 @@ export function useModelControls(input: {
   }, [
     selectedId,
     selected?.thinkingOptionId,
+    selected?.fromProfile,
     selected?.provider,
     selected?.model,
     mainAgent?.provider,
     mainAgent?.model,
+    input.draftVersion,
   ]);
 
   const targetKey = targetProvider && targetModel ? `${targetProvider}/${targetModel}` : null;
@@ -186,6 +229,8 @@ export function useModelControls(input: {
       : thinkingChoice.id;
   const { modeCatalog, featureCatalog, controlsKey } = useThreadControlCatalog({
     paseo,
+    mainAgentId: agentId,
+    profile,
     targetProvider,
     targetModel,
     mainCwd,
@@ -209,7 +254,7 @@ export function useModelControls(input: {
   }, [selectedId, selected?.modeId, selectedFeatureValuesKey]);
 
   useEffect(() => {
-    if (selected) return;
+    if (selected || profile) return;
     const currentKey =
       targetProvider && targetModel ? modelConfigKey(targetProvider, targetModel) : null;
     if (currentKey && restoredModelKeyRef.current === currentKey) return;
@@ -223,6 +268,7 @@ export function useModelControls(input: {
     setFeaturesTouched(false);
   }, [
     selectedId,
+    profile,
     targetMatchesMain,
     mainRuntime,
     mainAgent?.currentModeId,
@@ -244,15 +290,15 @@ export function useModelControls(input: {
   const controlsReady = controlsKey === targetKey;
 
   useEffect(() => {
-    if (!controlsReady || modeCatalog.length === 0) return;
+    if (profile || !controlsReady || modeCatalog.length === 0) return;
     if (selectedModeId !== null && !modeCatalog.some((mode) => mode.id === selectedModeId)) {
       setSelectedModeId(null);
       setModeTouched(true);
     }
-  }, [controlsReady, modeCatalog, selectedModeId]);
+  }, [profile, controlsReady, modeCatalog, selectedModeId]);
 
   useEffect(() => {
-    if (!controlsReady || targetThinkingOptions.length === 0) return;
+    if (profile || !controlsReady || targetThinkingOptions.length === 0) return;
     if (
       thinkingChoice.mode === "option" &&
       thinkingChoice.id !== null &&
@@ -260,7 +306,7 @@ export function useModelControls(input: {
     ) {
       setThinkingChoice({ mode: "option", id: null });
     }
-  }, [controlsReady, targetThinkingOptions, thinkingChoice]);
+  }, [profile, controlsReady, targetThinkingOptions, thinkingChoice]);
 
   const currentMode = modeCatalog.find((mode) => mode.id === selectedModeId) ?? null;
   const currentModeLabel = currentMode?.label ?? selectedModeId ?? t.providerDefault;
@@ -271,6 +317,7 @@ export function useModelControls(input: {
   const featureControlChanged =
     selected?.state === "open" &&
     controlsReady &&
+    (!selected.fromProfile || featuresTouched) &&
     !sameFeatureValues(featureValues, selected?.featureValues ?? {});
   const controlsChanged = modeControlChanged || featureControlChanged;
   const featureModal =
@@ -313,10 +360,10 @@ export function useModelControls(input: {
 
   const followNewThreadConfig = !selected && targetMatchesMain;
   const sentModeId = followNewThreadConfig && !modeTouched ? undefined : selectedModeId;
-  const sentFeatureValues =
-    controlsReady && !(followNewThreadConfig && !featuresTouched)
-      ? scalarFeatureValues(featureValues)
-      : undefined;
+  const sendControls = controlsReady && !(followNewThreadConfig && !featuresTouched);
+  const sentFeatureValues = profile
+    ? profileEdits.features
+    : sendControls ? scalarFeatureValues(featureValues) : undefined;
   const defaultTargetThinkingId =
     targetModelOption?.defaultThinkingOptionId ??
     targetThinkingOptions.find((option) => option.isDefault)?.id ??
@@ -374,6 +421,7 @@ export function useModelControls(input: {
   const openModelPicker = useCallback(async () => {
     await loadModelConfigs();
     const preferred =
+      profile?.provider ??
       (providerLocked ? lockedProvider : null) ??
       splitOverride?.provider ??
       selected?.provider ??
@@ -384,6 +432,7 @@ export function useModelControls(input: {
     setModelModalOpen(true);
   }, [
     loadModelConfigs,
+    profile?.provider,
     mainAgent?.provider,
     splitOverride?.provider,
     providerCatalog,
@@ -393,13 +442,17 @@ export function useModelControls(input: {
   ]);
 
   const applyModelSelection = useCallback(
-    (provider: string, model: string, matchesMain: boolean) => {
+    (provider: string, model: string, sameAsMain: boolean) => {
+      const matchesMain = sameAsMain && !selected?.fromProfile;
+      setProfileOverride(null);
       setModelOverride(`${provider}/${model}`);
       const modelOption = providerCatalog
         .find((entry) => entry.id === provider)
         ?.models.find((entry) => entry.id === model);
       const key = modelConfigKey(provider, model);
-      const saved = rememberModelConfig && key ? rememberedModelConfigs[key] : undefined;
+      const saved = rememberModelConfig && !selected?.fromProfile && key
+        ? rememberedModelConfigs[key]
+        : undefined;
       const restored = resolveRememberedModelConfig(
         saved,
         modelOption?.thinkingOptions ?? [],
@@ -431,6 +484,7 @@ export function useModelControls(input: {
     [
       providerCatalog,
       rememberModelConfig,
+      selected?.fromProfile,
       rememberedModelConfigs,
       mainRuntime,
       mainAgent?.currentModeId,
@@ -442,7 +496,17 @@ export function useModelControls(input: {
     ],
   );
 
+  const applyProfile = (choice: ProfileView) => {
+    setProfileOverride(choice.id);
+    setProfileEdits({});
+    setModelOverride(null);
+    restoredModelKeyRef.current = null;
+    setProfileOpen(false);
+  };
+
   const followMainModel = useCallback(() => {
+    setProfileOverride(null);
+    setProfileOpen(false);
     setModelOverride(null);
     restoredModelKeyRef.current = null;
     setThinkingChoice(thinkingChoiceForModelTarget(true));
@@ -454,9 +518,10 @@ export function useModelControls(input: {
   }, [mainRuntime, mainAgent?.currentModeId]);
 
   const selectThinking = useCallback((choice: ThinkingChoice) => {
-    setThinkingChoice(choice);
+    if (profile) setProfileEdits((edits) => ({ ...edits, thinking: choice }));
+    else setThinkingChoice(choice);
     setThinkingModalOpen(false);
-  }, []);
+  }, [profile]);
 
   const openThinking = useCallback(() => {
     setRunSettingsOpen(false);
@@ -464,31 +529,42 @@ export function useModelControls(input: {
   }, []);
 
   const selectMode = useCallback((modeId: string | null) => {
-    setSelectedModeId(modeId);
-    if (modeId !== null) setModeTouched(true);
+    if (profile) setProfileEdits((edits) => ({ ...edits, modeId }));
+    else {
+      setSelectedModeId(modeId);
+      if (modeId !== null) setModeTouched(true);
+    }
     setModeModalOpen(false);
-  }, []);
+  }, [profile]);
 
   const openMode = useCallback(() => {
     setRunSettingsOpen(false);
     setModeModalOpen(true);
   }, []);
 
-  const selectFeatureOption = useCallback((featureId: string, optionId: string) => {
-    setFeaturesTouched(true);
-    setFeatureValues((values) => ({ ...values, [featureId]: optionId }));
+  const editFeature = (featureId: string, value: string | boolean) => {
+    if (profile) {
+      setProfileEdits((edits) => ({
+        ...edits,
+        features: { ...edits.features, [featureId]: value },
+      }));
+    } else {
+      setFeaturesTouched(true);
+      setFeatureValues((values) => ({ ...values, [featureId]: value }));
+    }
+  };
+
+  const selectFeatureOption = (featureId: string, optionId: string) => {
+    editFeature(featureId, optionId);
     setFeatureModalId(null);
-  }, []);
+  };
 
   const openFeature = useCallback((featureId: string) => {
     setRunSettingsOpen(false);
     setFeatureModalId(featureId);
   }, []);
 
-  const toggleFeature = useCallback((featureId: string, active: boolean) => {
-    setFeaturesTouched(true);
-    setFeatureValues((values) => ({ ...values, [featureId]: !active }));
-  }, []);
+  const toggleFeature = (featureId: string, active: boolean) => editFeature(featureId, !active);
 
   return {
     mainAgent,
@@ -499,7 +575,21 @@ export function useModelControls(input: {
     lockedProvider,
     rememberedModelConfigs,
     modelOverride,
-    currentModelLabel: modelOverride ?? selected?.model ?? mainAgent?.model ?? t.followMain,
+    profileId,
+    profile,
+    profiles,
+    profilesFailed,
+    profileOpen,
+    openProfilePicker: () => {
+      setRunSettingsOpen(false);
+      setProfileRefresh((value) => value + 1);
+      setProfileOpen(true);
+    },
+    closeProfilePicker: () => setProfileOpen(false),
+    applyProfile,
+    currentModelLabel: profile
+      ? targetModel || t.providerDefault
+      : rawModel || selected?.model || mainAgent?.model || t.followMain,
     targetProvider,
     targetThinkingOptions,
     targetMatchesMain,

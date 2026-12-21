@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type {
+  ProfileView,
   RememberedModelConfigView,
   ThreadRuntimeStatus,
   ThreadView,
@@ -370,11 +371,70 @@ export function ModelSheet({
   );
 }
 
+export function ProfileSheet({
+  open,
+  onClose,
+  theme,
+  styles,
+  profiles,
+  failed,
+  activeId,
+  onSelect,
+  onFollowMain,
+}: {
+  open: boolean;
+  onClose: () => void;
+  theme: PluginTheme;
+  styles: PanelStyles;
+  profiles: ProfileView[] | null;
+  failed: boolean;
+  activeId?: string | null;
+  onSelect: (profile: ProfileView) => void;
+  onFollowMain: () => void;
+}) {
+  const t = useT();
+  return (
+    <OverlaySheet open={open} onClose={onClose} title={t.profile} theme={theme}>
+      <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 4 }}>
+        <Pressable accessibilityRole="button" style={styles.modalRow} onPress={onFollowMain}>
+          <Text style={{ color: theme.colors.foreground }}>{t.followMain}</Text>
+        </Pressable>
+        {failed || !profiles?.length ? (
+          <Text style={styles.muted}>
+            {failed ? t.profilesFailed : profiles ? t.noProfiles : t.profilesLoading}
+          </Text>
+        ) : null}
+        {profiles?.map((profile) => (
+          <Pressable
+            key={profile.id}
+            accessibilityRole="button"
+            accessibilityState={{ selected: profile.id === activeId }}
+            style={styles.modalRow}
+            onPress={() => onSelect(profile)}
+          >
+            <ProviderIcon provider={profile.provider} size={14} color={theme.colors.foregroundMuted} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: theme.colors.foreground, fontSize: 13 }}>{profile.name}</Text>
+              <Text style={styles.muted}>
+                {[profile.provider, profile.model, profile.modeId, profile.thinkingOptionId]
+                  .filter(Boolean).join(" · ")}
+              </Text>
+            </View>
+            {profile.id === activeId ? <Text style={{ color: theme.colors.accent }}>✓</Text> : null}
+          </Pressable>
+        ))}
+      </ScrollView>
+    </OverlaySheet>
+  );
+}
+
 export function RunSettingsSheet({
   open,
   onClose,
   theme,
   styles,
+  profileLabel,
+  onOpenProfile,
   currentModelLabel,
   thinkingChipLabel,
   targetThinkingOptions,
@@ -393,6 +453,8 @@ export function RunSettingsSheet({
   onClose: () => void;
   theme: PluginTheme;
   styles: PanelStyles;
+  profileLabel?: string;
+  onOpenProfile: () => void;
   currentModelLabel: string;
   thinkingChipLabel: string;
   targetThinkingOptions: ThinkingOption[];
@@ -414,6 +476,15 @@ export function RunSettingsSheet({
         <Text style={[styles.muted, { paddingHorizontal: 12, paddingBottom: 6 }]}>
           {t.modelAndRunSettingsHint}
         </Text>
+        {profileLabel ? (
+          <Pressable accessibilityRole="button" style={styles.modalRow} onPress={onOpenProfile}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{t.profile}</Text>
+              <Text numberOfLines={1} style={styles.muted}>{profileLabel}</Text>
+            </View>
+            <Icon name="ChevronRight" size={14} color={theme.colors.foregroundMuted} />
+          </Pressable>
+        ) : null}
         <Pressable accessibilityRole="button" style={styles.modalRow} onPress={onOpenModel}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={{ color: theme.colors.foreground, fontSize: 12.5 }}>{t.model}</Text>

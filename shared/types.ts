@@ -14,6 +14,7 @@ export interface ThreadRecord {
   agentId: string;
   title: string;
   mode: ThreadMode;
+  fromProfile?: boolean;
   provider: string;
   model: string;
   modeId: string | null;

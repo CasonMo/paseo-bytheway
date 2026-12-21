@@ -37,9 +37,11 @@ Each side thread is backed by a temporary agent in the same workspace:
 
 ## Usage
 
+The panel, command descriptions and settings follow the Paseo app language. English, Simplified Chinese, Japanese and Korean are supported, with English as the fallback.
+
 - `/btw <question>` continues the current side thread (or starts one); a bare `/btw` just
   opens the panel without creating anything; `/btw-new <question>` starts a new one, and
-  a bare `/btw-new` opens a fresh thread draft so you can pick the provider/model first;
+  a bare `/btw-new` opens a fresh thread draft so you can pick a saved profile or a model first;
 - The `/btw` and `/btw-new` commands accept text only. Paseo does not yet pass images or
   files from the main composer to slash commands; add them from the side-chat panel with
   the paperclip or clipboard;
@@ -50,6 +52,11 @@ Each side thread is backed by a temporary agent in the same workspace:
   model catalog. Unsupported controls are hidden automatically. Controls stay inline when
   the composer is wide enough; narrow layouts keep model and send on one row and open the
   model/run-settings sheet from the model button;
+- In a new draft, select **Profile** beside Model. On narrow screens tap the model to
+  open **Model & run settings**. Choose a saved Paseo agent profile and adjust its mode,
+  thinking level or features before sending. Selecting a model directly or choosing
+  **Follow main session** clears the profile for this draft. Profile threads use separate
+  settings and skip per-model memory.
 - **Model settings are remembered by default**: after a successful send or rebuild, the
   effective Mode, thinking level, and Features are stored under `provider/model`. Selecting
   that model again restores them; different models stay independent. Choosing “Follow main”
@@ -58,7 +65,7 @@ Each side thread is backed by a temporary agent in the same workspace:
   count and running state. Open a row to view details; Paseo child agents can be detached or
   archived, and finished subagents can be batch-archived. Provider-native subagents are
   view-only;
-- New threads default to Follow: Mode, Thinking, and Features snapshot the main session when
+- With no profile selected, new threads default to Follow: Mode, Thinking, and Features snapshot the main session when
   the provider/model match; otherwise the target provider/model defaults are used. Existing
   threads update in place without replacing the backing subagent, using Paseo 0.20's
   composer/agent control APIs so the change applies immediately;
@@ -103,6 +110,12 @@ Each side thread is backed by a temporary agent in the same workspace:
 
 Settings → Plugins → ByTheWay 侧聊:
 
+- **Default profile** takes precedence over the default model for new threads from the
+  panel, `/btw-new` and `/btw`. Choose **Use default model** to clear it. If a profile changes
+  or disappears before sending, reselect it or choose a model. Profiles with no model use
+  the main model for the same provider, or the target provider's default or first available
+  model. Continuing or rebuilding a thread uses its existing controls. Profile instructions
+  apply only at initial creation.
 - Default model (follow the main session or fixed provider/model). Mode, thinking, and
   provider feature controls are discovered from the active provider/model; new threads
   follow the main session when compatible and otherwise use provider/model defaults
@@ -127,6 +140,11 @@ You can scroll through messages between the tabs and the composer.
 
 ## Data and permissions
 
+- The plugin reads agent profiles from the current host through the Paseo daemon. The
+  default setting stores the selected ID. The thread registry records whether a profile
+  was used. The side agent receives the profile's system prompt alongside the ByTheWay
+  instructions at creation. Routing notes stay on the host. The main agent and the
+  saved profile keep their own settings.
 - Reads: main-session and side-agent timelines through the local Paseo daemon (for
   context assembly and UI display), plus child-agent metadata and provider subagent status
   events for the composer Subagent manager;
@@ -146,12 +164,11 @@ You can scroll through messages between the tabs and the composer.
   `raw.githubusercontent.com` to check for updates (version metadata only; no session data
   is uploaded). The feedback link in the panel opens this repository's GitHub issue form
   in your external browser, only when you click it.
-- Permissions: new side agents inherit the main session's mode, thinking level, and provider
-  feature toggles (for example OpenCode's auto-accept) at creation, so permission
-  behaviour matches the main session by default. Approval UI is rendered by the host
-  AgentChat transcript. By default the plugin leaves permission handling to Paseo itself
-  ("follow"), so side agents behave like the main session;
-  optional plugin policies can auto-allow read-only requests, deny all, or auto-deny
+- A profile's mode and options can change the side agent's permissions. Unspecified
+  controls use provider defaults. Following the main session inherits its mode, thinking
+  level and feature toggles, including auto-accept where supported. AgentChat displays
+  approval requests. By default Paseo handles them using the side agent's settings.
+  Optional plugin policies can auto-allow read-only requests, deny all, or auto-deny
   unanswered requests after the configured tiered timeout;
 - Stop: cancellation is requested through Paseo's tools first; if it does not take
   effect, the panel points to the native tab to stop the agent there.

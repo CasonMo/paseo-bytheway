@@ -29,11 +29,13 @@ vi.mock("./registry", () => ({
   lookupRequestId: (requestId: string) => registryState.requestIds.get(requestId),
 }));
 
+import { readProfiles } from "./profiles";
 import { askThread, flushQueuedThread, queueThread, rebuildThread } from "./threads";
 import * as queued from "./queue";
 
 const settings = {
   defaultModel: "follow",
+  defaultProfileId: "",
   rememberModelConfig: false,
   attachToMain: false,
   aiTitles: false,
@@ -100,7 +102,7 @@ function agentSnapshot(id: string, status: "idle" | "running") {
   };
 }
 
-function fakePaseo(state: FakeState): PaseoApi {
+function fakePaseo(state: FakeState, agentProfiles: unknown[] = []): PaseoApi {
   const page = {
     entries: [],
     endCursor: { epoch: "epoch-1", seq: 6 },
@@ -150,12 +152,15 @@ function fakePaseo(state: FakeState): PaseoApi {
       }),
     },
     providers: {
+      listModels: async () => ({
+        models: [{ id: "hidden", isSelectable: false }, { id: "other" }, { id: "default", isDefault: true }],
+      }),
       listModes: async () => ({
         modes: [{ id: "build", label: "Build", colorTier: "safe" }],
       }),
     },
     config: {
-      get: async () => ({ config: { mcp: { injectIntoAgents: false } } }),
+      get: async () => ({ config: { agentProfiles, mcp: { injectIntoAgents: false } } }),
     },
   } as unknown as PaseoApi;
 }
@@ -229,6 +234,120 @@ describe("rebuildThread", () => {
     );
     expect(state.created).toHaveLength(1);
     expect(second.agentId).toBe(first.agentId);
+  });
+});
+
+describe("saved profiles", () => {
+  const profile = {
+    id: "review",
+    name: "Review",
+    provider: "other",
+    model: "group/reviewer",
+    modeId: "plan",
+    thinkingOptionId: "high",
+    options: { fast: false, extra: { limit: 3 } },
+    featureValues: { fast: true, legacy: "on" },
+    systemPrompt: "test profile instruction",
+    notes: "test routing note",
+  };
+  const input = {
+    mainAgentId: "main",
+    question: "hi",
+    mode: "ask" as const,
+    target: { kind: "new" as const },
+  };
+  const defaults = { ...settings, defaultProfileId: profile.id, defaultModel: "custom/model" };
+
+  it("lists only safe fields and skips malformed and duplicate entries", async () => {
+    const client = fakePaseo(resetState(), [
+      { ...profile, id: " " }, { ...profile, provider: "bad/provider" },
+      profile, { ...profile, name: "Duplicate" },
+    ]);
+    const profiles = await readProfiles(client);
+    expect([...profiles.values()].map((entry) => entry.view)).toEqual([{
+      id: "review", name: "Review", provider: "other", model: "group/reviewer",
+      modeId: "plan", thinkingOptionId: "high", revision: expect.any(String),
+    }]);
+  });
+
+  it("applies the default only when a slash command starts a new thread", async () => {
+    const state = resetState();
+    const client = fakePaseo(state, [profile]);
+    const command = { ...input, target: { kind: "continue" as const } };
+    const result = await askThread(client, defaults, command);
+    expect(state.created[0]).toMatchObject({
+      config: {
+        provider: "other/group/reviewer",
+        modeId: "plan",
+        thinkingOptionId: "high",
+        options: { fast: false, extra: { limit: 3 }, legacy: "on" },
+        systemPrompt: expect.stringContaining(profile.systemPrompt),
+      },
+      labels: { "sidekick.profile": "1" },
+    });
+    const created = state.created[0] as { config: { systemPrompt: string } };
+    expect(created.config.systemPrompt).toContain("Source agent id: main");
+    expect(created.config.systemPrompt).not.toContain(profile.notes);
+    const stored = registryState.threads.get(result.threadId);
+    expect(stored.featureValues).toEqual({});
+    expect(JSON.stringify(stored)).not.toContain(profile.systemPrompt);
+    expect(result.effectiveConfig.fromProfile).toBe(true);
+    const continued = await askThread(client, { ...defaults, defaultProfileId: "deleted" }, command);
+    expect(continued.created).toBe(false);
+    expect(continued.effectiveConfig.fromProfile).toBe(true);
+    expect(state.created).toHaveLength(1);
+  });
+
+  it("allows draft overrides without writing to the profile or parent", async () => {
+    const state = resetState();
+    const client = fakePaseo(state, [profile]);
+    const before = structuredClone(profile);
+    const revision = (await readProfiles(client)).get(profile.id)!.view.revision;
+    await askThread(client, { ...defaults, defaultProfileId: "missing" }, {
+      ...input, profileId: profile.id, profileRevision: revision, modeId: null,
+      thinkingOptionId: "low", featureValues: { fast: true },
+    });
+    const created = state.created[0] as { config: Record<string, unknown> };
+    expect(created.config).not.toHaveProperty("modeId");
+    expect(created.config).toMatchObject({
+      thinkingOptionId: "low", options: { fast: true, extra: { limit: 3 }, legacy: "on" },
+    });
+    expect(profile).toEqual(before);
+    expect(state.sends).toBe(0);
+  });
+
+  it("uses provider defaults for blank fields even on the parent model", async () => {
+    const state = resetState();
+    const client = fakePaseo(state, [{ id: "minimal", name: "Minimal", provider: "codex" }]);
+    await askThread(client, defaults, { ...input, profileId: "minimal" });
+    expect((state.created[0] as { config: unknown }).config).toEqual({
+      provider: "codex/gpt", systemPrompt: expect.any(String),
+    });
+  });
+
+  it("resolves a model-less profile on another provider", async () => {
+    const state = resetState();
+    await askThread(fakePaseo(state, [{ ...profile, model: "" }]), defaults, input);
+    expect(state.created[0]).toMatchObject({ config: { provider: "other/default" } });
+  });
+
+  it("allows explicit raw model and Follow main to bypass both defaults", async () => {
+    const state = resetState();
+    const client = fakePaseo(state);
+    await askThread(client, defaults, { ...input, model: "raw/model" });
+    await askThread(client, defaults, { ...input, profileId: null });
+    expect(state.created[0]).toMatchObject({ config: { provider: "raw/model" } });
+    expect(state.created[1]).toMatchObject({ config: { provider: "codex/gpt", modeId: "build" } });
+  });
+
+  it("stops before creation if a profile is missing or changed", async () => {
+    const state = resetState();
+    const client = fakePaseo(state, [profile]);
+    await expect(askThread(client, defaults, { ...input, profileId: "gone" }))
+      .rejects.toThrow("profile-unavailable");
+    await expect(askThread(client, defaults, { ...input, profileRevision: "0".repeat(64) }))
+      .rejects.toThrow("profile-unavailable");
+    expect(state.created).toHaveLength(0);
   });
 });
 

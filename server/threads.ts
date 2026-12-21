@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import { getProfile, profileUnavailable } from "./profiles";
+import { profileModel } from "../shared/profile-model";
 import { PROMPT_MARKERS } from "./prompt-markers";
 import {
   attachmentFallbackText,
@@ -78,6 +80,7 @@ function textAttachment(title: string, text: string): OutgoingTextAttachment {
 
 function effectiveConfigFromThread(thread: ThreadRecord): EffectiveAgentConfig {
   return {
+    fromProfile: thread.fromProfile,
     provider: thread.provider,
     model: thread.model,
     modeId: thread.modeId,
@@ -140,6 +143,8 @@ export interface AskInput {
   attachments?: UserAttachment[];
   mode: ThreadMode;
   target: { kind: "continue"; threadId?: string } | { kind: "new" };
+  profileId?: string | null;
+  profileRevision?: string;
   model?: string;
   modeId?: string | null;
   thinkingOptionId?: string | null;
@@ -184,39 +189,7 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
     throw bythewayError("main-workspace-missing", "主会话没有所属 workspace，无法创建旁路会话");
   }
 
-  // 解析 provider / model（支持 "provider/model" 覆盖）
-  let provider = main.provider;
-  let model = main.model ?? "";
-  const requested = input.model?.trim();
-  const configured = settings.defaultModel.trim();
-  const source = requested || (configured && configured !== "follow" ? configured : "");
-  if (source) {
-    const slash = source.indexOf("/");
-    if (slash > 0) {
-      provider = source.slice(0, slash);
-      model = source.slice(slash + 1);
-    } else {
-      model = source;
-    }
-  }
-
   const contextMode = await resolveContextMode(paseo, settings);
-
-  // 默认跟随主会话：同 provider/model 时继承思考档；换模型时使用目标模型默认档。
-  const inheritedThinking = inheritedThinkingOptionId(provider, model, main);
-  const selectedThinkingOptionId = resolveRequestedThinkingOptionId(
-    input.thinkingOptionId,
-    inheritedThinking,
-  );
-  const inheritedFeatureValues = provider === main.provider ? agentFeatureValues(main) : {};
-  const selectedFeatureValues =
-    input.featureValues !== undefined ? input.featureValues : inheritedFeatureValues;
-  // 默认 follow 主会话：同 provider/model 时连 mode 一起继承；否则使用 provider 默认。
-  const requestedModeId =
-    input.modeId !== undefined
-      ? input.modeId
-      : inheritedProviderModeId(provider, model, main);
-
   if (input.target.kind === "continue") {
     const thread = input.target.threadId
       ? registry.getThread(input.target.threadId)
@@ -235,15 +208,44 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
   }
 
   await assertConcurrency(paseo, settings);
+  const requested = input.model?.trim();
+  const profileId = input.profileId === undefined && !requested
+    ? settings.defaultProfileId
+    : input.profileId;
+  const profile = profileId ? await getProfile(paseo, profileId, input.profileRevision) : null;
+  const configured = settings.defaultModel.trim();
+  const useDefaultModel = input.profileId !== null && configured !== "follow";
+  const override = splitModel(requested || (useDefaultModel ? configured : ""));
+  const provider = profile?.view.provider ?? override.provider ?? main.provider;
+  let model = override.model || main.model || "";
+  if (profile) {
+    model = profileModel(profile.view, main);
+    if (!model) {
+      const { models } = await paseo.providers.listModels(provider);
+      model = profileModel(profile.view, main, models);
+    }
+    if (!model || model.length > 200) throw profileUnavailable();
+  }
+
+  // An unset profile field uses the provider default, even on the parent's model.
+  const defaultMode = profile ? profile.view.modeId : inheritedProviderModeId(provider, model, main);
+  const defaultThinking = profile
+    ? profile.view.thinkingOptionId
+    : inheritedThinkingOptionId(provider, model, main);
+  const featureValues = profile
+    ? { ...profile.options, ...input.featureValues }
+    : input.featureValues ?? (provider === main.provider ? agentFeatureValues(main) : {});
   const record = await createThread(paseo, settings, {
     mainAgentId: input.mainAgentId,
     workspaceId: main.workspaceId,
     provider,
     model,
     mode: input.mode,
-    modeId: requestedModeId,
-    thinkingOptionId: selectedThinkingOptionId,
-    featureValues: selectedFeatureValues,
+    modeId: input.modeId === undefined ? defaultMode : input.modeId,
+    thinkingOptionId: resolveRequestedThinkingOptionId(input.thinkingOptionId, defaultThinking),
+    featureValues,
+    fromProfile: Boolean(profile),
+    profilePrompt: profile?.systemPrompt,
     question: input.question,
     attachments: input.attachments,
     echoImages: input.echoImages,
@@ -420,13 +422,7 @@ async function continueThread(
     agentId: thread.agentId,
     created: false,
     behavior,
-    effectiveConfig: {
-      provider: thread.provider,
-      model: nextModel,
-      modeId: nextModeId,
-      thinkingOptionId: nextThinkingOptionId,
-      featureValues: nextFeatureValues,
-    },
+    effectiveConfig: effectiveConfigFromThread(nextThread),
   };
 }
 
@@ -438,7 +434,8 @@ interface CreateThreadInput {
   mode: ThreadMode;
   modeId: string | null;
   thinkingOptionId: string | null;
-  /** 从主会话继承的 provider features（如 opencode auto_accept）。 */
+  fromProfile: boolean;
+  profilePrompt?: string;
   featureValues: Record<string, unknown>;
   question: string;
   attachments?: UserAttachment[];
@@ -554,7 +551,7 @@ async function createThread(
       toolsAvailable: input.contextMode.toolsAvailable,
       passive: input.contextMode.passive,
     },
-    contextBlocks,
+    input.profilePrompt ? [input.profilePrompt, ...contextBlocks] : contextBlocks,
   );
   const prompt = question;
 
@@ -563,6 +560,7 @@ async function createThread(
   const spawned = await spawnSideAgent(paseo, {
     workspaceId: input.workspaceId,
     threadId,
+    fromProfile: input.fromProfile,
     mainAgentId: input.mainAgentId,
     provider: input.provider,
     model: input.model,
@@ -587,12 +585,13 @@ async function createThread(
     ? agentFeatureValues(createdSnapshot.agent)
     : {};
   const recordFeatureValues =
-    Object.keys(actualFeatures).length > 0 ? actualFeatures : input.featureValues;
+    input.fromProfile || Object.keys(actualFeatures).length > 0 ? actualFeatures : input.featureValues;
   const record: ThreadRecord = {
     id: threadId,
     mainAgentId: input.mainAgentId,
     workspaceId: input.workspaceId,
     agentId: spawned.agentId,
+    fromProfile: input.fromProfile,
     title,
     mode: effectiveThreadMode,
     provider: input.provider,
@@ -899,6 +898,7 @@ export async function rebuildThread(
   const spawned = await spawnSideAgent(paseo, {
     workspaceId: thread.workspaceId,
     threadId: thread.id,
+    fromProfile: thread.fromProfile,
     mainAgentId: thread.mainAgentId,
     provider,
     model,

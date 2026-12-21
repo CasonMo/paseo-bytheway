@@ -10,6 +10,7 @@ export interface RememberedModelConfig {
 export type RememberedModelConfigMap = Record<string, RememberedModelConfig>;
 
 export interface EffectiveAgentConfig {
+  fromProfile?: boolean;
   provider: string;
   model: string;
   modeId: string | null;

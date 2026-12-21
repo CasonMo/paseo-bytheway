@@ -71,6 +71,8 @@ export function snapshotFeatureValues(
 export function agentFeatureValues(
   agent:
     | {
+        labels?: Record<string, string>;
+        controls?: ReadonlyArray<{ key: string }>;
         features?: ReadonlyArray<{ id: string; value?: boolean | string | null }> | null;
         options?: Record<string, unknown> | null;
       }
@@ -79,6 +81,13 @@ export function agentFeatureValues(
 ): Record<string, unknown> {
   const fromFeatures = snapshotFeatureValues(agent?.features);
   if (Object.keys(fromFeatures).length > 0) return fromFeatures;
+  if (agent?.labels?.["sidekick.profile"] === "1") {
+    // A profile can include non-control options that belong only to the provider.
+    const controls = new Set(agent.controls?.map((control) => control.key));
+    return Object.fromEntries(
+      Object.entries(scalarFeatureValues(agent.options ?? {})).filter(([key]) => controls.has(key)),
+    );
+  }
   return agent?.options && typeof agent.options === "object" ? { ...agent.options } : {};
 }
 

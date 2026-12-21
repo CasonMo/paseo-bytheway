@@ -1,7 +1,7 @@
 {
   "id": "paseo-bytheway",
-  "name": "ByTheWay 侧聊",
-  "description": "ByTheWay (btw) · 旁路侧聊：/btw 提问，宿主 AgentChat 会话（Gen-UI/工具卡片/diff/审批）、插件输入框（移动端键盘适配、模型/思考/Mode/Feature、图片回显与全屏预览、图片/文件附件、排队管理、stop）、可横向滑动的会话标签、实时线程目录与置顶、Subagent、上下文同步、通知 / ByTheWay (btw) side chats: use /btw to ask, with host AgentChat conversation (Gen-UI, tool cards, diffs, approvals), plugin composer (mobile keyboard support, model/thinking/mode/features, image echo with full-screen preview, image/file attachments, queue management, stop), scrollable tabs, thread list with pinning, subagents, context sync, and notifications",
+  "name": "ByTheWay",
+  "description": "Start side chats with /btw using a saved Paseo agent profile or a model. Set a default profile, adjust run settings, attach files and images, queue messages, and follow tools, subagents and approvals in real time.",
   "requirements": {
     "paseo": ">=0.20.2"
   },
@@ -10,5 +10,19 @@
     "assets/screenshot-commands.png",
     "assets/screenshot-settings.png"
   ],
-  "icon": "assets/icon.png"
+  "icon": "assets/icon.png",
+  "translations": {
+    "zh-CN": {
+      "name": "ByTheWay 侧聊",
+      "description": "用 /btw 在主会话旁发起侧聊，可选已保存的 Paseo Agent Profile 或直接选模型。支持默认 Profile、运行参数调整、图片和文件附件、排队发送，以及实时查看工具、子代理和审批。"
+    },
+    "ja": {
+      "name": "ByTheWay サイドチャット",
+      "description": "保存済みの Paseo エージェントプロファイルかモデルを選び、/btw でサイドチャットを開始できます。既定のプロファイルや実行設定を変更し、画像やファイルを添付してメッセージを送信待ちに追加できます。ツールの実行、サブエージェント、承認リクエストもリアルタイムで確認できます。"
+    },
+    "ko": {
+      "name": "ByTheWay 사이드 채팅",
+      "description": "저장한 Paseo 에이전트 프로필이나 모델을 선택하고 /btw로 사이드 채팅을 시작하세요. 기본 프로필과 실행 설정을 조정하고 이미지와 파일을 첨부하거나 메시지를 대기열에 추가할 수 있습니다. 도구 실행, 하위 에이전트, 승인 요청도 실시간으로 확인할 수 있습니다."
+    }
+  }
 }

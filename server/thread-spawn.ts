@@ -19,6 +19,7 @@ export interface SpawnSideAgentInput {
   workspaceId: string;
   threadId: string;
   mainAgentId: string;
+  fromProfile?: boolean;
   provider: string;
   model: string;
   modeId: string | null;
@@ -69,6 +70,7 @@ export async function spawnSideAgent(
     ...(input.attachments.length > 0 ? { attachments: input.attachments } : {}),
     labels: {
       sidekick: "1",
+      ...(input.fromProfile ? { "sidekick.profile": "1" } : {}),
       "sidekick.thread": input.threadId,
       "sidekick.main": input.mainAgentId,
     },

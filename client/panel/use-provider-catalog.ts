@@ -6,6 +6,7 @@ interface ProviderModelLike {
   id: string;
   label: string;
   isSelectable?: boolean;
+  isDefault?: boolean;
   thinkingOptions?: ThinkingOption[];
   defaultThinkingOptionId?: string;
 }
@@ -15,6 +16,7 @@ function mapModelOptions(models: ProviderModelLike[] | undefined): ModelOption[]
     .filter((model) => model.isSelectable !== false)
     .map((model) => ({
       id: model.id,
+      isDefault: model.isDefault,
       label: model.label,
       thinkingOptions: model.thinkingOptions ?? [],
       ...(model.defaultThinkingOptionId

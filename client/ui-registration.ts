@@ -1,7 +1,8 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { threadsAsk } from "../shared/contracts";
 import { SidekickWorkspaceBadge } from "./entrypoints";
-import { messages } from "./messages";
+import { localizeServerMessage, messages } from "./i18n";
+import { messageOf } from "./errors";
 import { requestNewThread, requestThreadFocus } from "./panel-focus";
 import { SidekickPanel } from "./panel";
 import { newRequestId } from "./request-id";
@@ -133,7 +134,7 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
       id: "bytheway-open",
       title: messages.message("reg.cmdOpenPanel"),
       icon: "MessagesSquare",
-      keywords: ["sidekick", "btw", "side", "侧聊", "旁路"],
+      keywords: ["sidekick", "btw", "side", "侧聊", "旁路", "サイドチャット", "사이드 채팅"],
       context: "agent",
       onSelect({ openPanel }) {
         openPanel("bytheway", { location: "explorer" });
@@ -155,7 +156,7 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
       id: "bytheway-open-settings",
       title: messages.message("reg.cmdSettings"),
       icon: "Settings2",
-      keywords: ["sidekick", "侧聊", "设置"],
+      keywords: ["sidekick", "侧聊", "设置", "設定", "설정"],
       context: "global",
       onSelect({ openSettings }) {
         openSettings("bytheway-settings");
@@ -199,6 +200,8 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
               clientRequestId: newRequestId(),
             });
             requestThreadFocus({ mainAgentId: agent.id, threadId: result.threadId });
+          } catch (error) {
+            throw new Error(localizeServerMessage(messageOf(error), context.i18n.locale));
           } finally {
             openPanel("bytheway", { location: "explorer" });
           }
@@ -222,23 +225,27 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
           limit: 200,
           projection: "canonical",
         });
-        const lines: string[] = [`以下是从会话「${agent.title ?? agent.id}」克隆的对话记录：`];
+        const title = agent.title ?? agent.id;
+        const { i18n } = context;
+        const lines = [i18n.t(messages, "reg.forkIntro", { title })];
+        const user = i18n.t(messages, "reg.forkUser");
+        const assistant = i18n.t(messages, "reg.forkAssistant");
         for (const entry of page.entries) {
           const item = entry.item;
-          if (item.type === "user_message") lines.push(`用户: ${item.text}`);
-          else if (item.type === "assistant_message") lines.push(`助手: ${item.text}`);
+          if (item.type === "user_message") lines.push(user + ": " + item.text);
+          else if (item.type === "assistant_message") lines.push(assistant + ": " + item.text);
         }
         await paseo.workspaces.ref(agent.workspaceId).agents.create({
           config: {
             provider: agent.model ? `${agent.provider}/${agent.model}` : agent.provider,
           },
-          title: `Fork · ${agent.title ?? agent.id}`,
+          title: i18n.t(messages, "reg.forkTitle", { title }),
           prompt: args.trim() || undefined,
           attachments: [
             {
               type: "text",
               mimeType: "text/plain",
-              title: `会话记录-${agent.title ?? agent.id}`,
+              title: i18n.t(messages, "reg.forkTranscript", { title }),
               text: lines.join("\n\n"),
             },
           ],

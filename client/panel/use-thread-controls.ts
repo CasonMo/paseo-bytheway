@@ -1,4 +1,5 @@
-import type { usePaseo } from "@getpaseo/plugin/client";
+import { useRpc, type usePaseo } from "@getpaseo/plugin/client";
+import { profileFeatures, type ProfileView } from "../../shared/contracts";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import {
   mergeFeatureDefaults,
@@ -9,6 +10,8 @@ import {
 /** 加载目标 provider/model 的 modes/features，并在切换时合并默认值。 */
 export function useThreadControlCatalog(input: {
   paseo: ReturnType<typeof usePaseo>;
+  mainAgentId: string;
+  profile: ProfileView | undefined;
   targetProvider: string | null;
   targetModel: string;
   mainCwd: string | undefined;
@@ -22,6 +25,8 @@ export function useThreadControlCatalog(input: {
 } {
   const {
     paseo,
+    mainAgentId,
+    profile,
     targetProvider,
     targetModel,
     mainCwd,
@@ -29,6 +34,7 @@ export function useThreadControlCatalog(input: {
     thinkingDraftOptionId,
     setFeatureValues,
   } = input;
+  const listProfileFeatures = useRpc(profileFeatures);
   const [modeCatalog, setModeCatalog] = useState<ProviderModeLike[]>([]);
   const [featureCatalog, setFeatureCatalog] = useState<ProviderFeatureLike[]>([]);
   const [controlsKey, setControlsKey] = useState<string | null>(null);
@@ -46,20 +52,28 @@ export function useThreadControlCatalog(input: {
     const load = async () => {
       const [modeResult, featureResult] = await Promise.all([
         paseo.providers.listModes(targetProvider).catch(() => null),
-        paseo.providers
-          .listFeatures({
-            provider: `${targetProvider}/${targetModel}`,
-            cwd: mainCwd,
-            ...(selectedModeId ? { modeId: selectedModeId } : {}),
-            ...(thinkingDraftOptionId ? { thinkingOptionId: thinkingDraftOptionId } : {}),
-          })
-          .catch(() => null),
+        (profile
+          ? listProfileFeatures({
+              id: profile.id,
+              revision: profile.revision,
+              mainAgentId,
+              model: targetModel,
+              modeId: selectedModeId,
+              thinkingOptionId: thinkingDraftOptionId,
+            })
+          : paseo.providers.listFeatures({
+              provider: `${targetProvider}/${targetModel}`,
+              cwd: mainCwd,
+              ...(selectedModeId ? { modeId: selectedModeId } : {}),
+              ...(thinkingDraftOptionId ? { thinkingOptionId: thinkingDraftOptionId } : {}),
+            })
+        ).catch(() => null),
       ]);
       if (cancelled) return;
       setModeCatalog((modeResult?.modes ?? []) as ProviderModeLike[]);
       const features = (featureResult?.features ?? []) as ProviderFeatureLike[];
       setFeatureCatalog(features);
-      setFeatureValues((current) => mergeFeatureDefaults(current, features));
+      if (!profile) setFeatureValues((current) => mergeFeatureDefaults(current, features));
       setControlsKey(`${targetProvider}/${targetModel}`);
     };
     void load();
@@ -68,6 +82,9 @@ export function useThreadControlCatalog(input: {
     };
   }, [
     paseo,
+    mainAgentId,
+    profile?.revision,
+    listProfileFeatures,
     targetProvider,
     targetModel,
     mainCwd,

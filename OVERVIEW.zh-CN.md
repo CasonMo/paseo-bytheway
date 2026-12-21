@@ -15,17 +15,18 @@
 
 ## 使用
 
-- `/btw <问题>`：继续当前侧聊线程（没有则新开）；不带问题时只打开面板、不创建线程；`/btw-new [问题]`：新开一条，不带问题时打开面板并进入新线程草稿，可先切换 provider/model；
+- `/btw <问题>`：继续当前侧聊线程（没有则新开）；不带问题时只打开面板、不创建线程；`/btw-new [问题]`：新开一条，不带问题时打开面板并进入新线程草稿，可先选 Profile 或模型；
 - `/btw` / `/btw-new` 目前只接收文本参数；Paseo 尚未把主输入框的图片/附件透传给 slash command，图片或文件请从侧聊面板用回形针/剪贴板添加；
 - 命令创建或续聊线程后，面板会立即刷新并选中对应线程，不再等待列表轮询；
 - 输入区动态显示 `模型 / 思考 / Mode / Features`：Mode 来自 `listModes`，功能项来自 `listFeatures`，思考档来自模型目录。没有对应能力的 provider 自动隐藏控件；宽度够时控件平铺在输入框底排，宽度不够时只保留模型和发送，点模型打开“模型与运行设置”弹层；
+- **Profile**：点「+」或使用 `/btw-new`，在模型旁选择当前主机保存的 Agent Profile。窄屏下点模型打开「模型与运行设置」。可在发送前调整 Mode、思考档和功能项。直接选择模型或「跟随主会话」可退出 Profile。Profile 线程独立于模型配置记忆。
 - **模型配置记忆默认开启**：每次发送或重建成功后，按 `provider/model` 记住实际生效的 Mode、思考档和 Features；下次在模型选择器中选到同一模型时自动恢复。不同模型互不影响；选择「跟随主会话」不会套用模型记忆。可在设置中关闭；
 - 输入框上方的 **Subagent** 浮动胶囊显示当前侧聊线程的子线程数量与运行状态：点开可打开详情；Paseo 子 agent 可分离或归档，已完成的 subagent 可批量归档；provider 原生 subagent 仅支持查看；
 - 线程目录订阅 Paseo agent 更新实时刷新，列表元数据每 60 秒兜底；服务端批量读取 agent，避免逐线程 refresh；续聊发送后直接依赖实时更新，不再等待额外的全量列表刷新；
 - 输入框上方显示侧聊 agent 的 **后台任务**，可一键停止；workspace 侧栏行显示侧聊数量 badge，每个主 agent 的 composer 旁有「侧聊」入口；
 - 输入框上方显示 **排队消息**数量；点开可查看、撤回或立即发送；运行中也可以点「排队发送」；
 - 排队消息由插件串行派发：当前回答结束后一次只发一条，避免宿主 queue 把多条合并到同一轮；队列只存在于 daemon 内存，重启后不保留；
-- 新线程默认跟随主会话的 mode、thinking 和 feature 值；模型/provider 不一致时使用目标 provider/model 默认值；
+- 未选择 Profile 时，新线程默认跟随主会话的 mode、thinking 和 feature 值；模型/provider 不一致时使用目标 provider/model 默认值；
 - 已有线程切换模型、Mode、思考档或功能项会通过 Paseo 0.20 的 composer/agent 控制接口原地更新对应 subagent，毫秒级生效，不更换 agent；
 - `/fork [提示词]`：把当前会话转录克隆为一个新的并行会话；
 - Command Center 可打开「ByTheWay 侧聊」面板与设置页；
@@ -37,13 +38,14 @@
 - 桌面端底部输入框 Enter 发送（运行中打断），Shift+Enter 换行，⌘/Ctrl+Enter 排队；
 - **附件**：回形针按钮可选择图片或文件，桌面端也可直接从剪贴板粘贴图片/文件。图片走 Paseo 原生图片通道直达模型，并由插件 timeline 缩略图回显；其它文件落盘到插件数据目录后以路径引用，由侧聊 agent 用自己的文件工具读取（与 Paseo 主输入框一致）。每条消息最多 8 个附件、单文件 ≤ 10MB、合计 ≤ 20MB；可以不输文字只发附件。选择/粘贴附件目前仅桌面（web）端支持；
 - 回答中输入框按钮只显示「停止」（空闲时只显示「发送」）；Enter 发送（运行中打断），⌘/Ctrl+Enter 排队，输入区上方实时显示排队数量；
-- 会话固定由宿主 `AgentChat` 渲染：Gen-UI 块、工具卡片、diff、审批、附件都与 agent tab 一致；插件保留自己的输入框（模型/思考/Mode/Feature、附件、排队、stop）和输入框上方的 Subagent/后台任务胶囊。“主会话”胶囊已移除，AgentChat 自带父代理入口；界面语言跟随 Paseo App 语言；
+- 会话固定由宿主 `AgentChat` 渲染：Gen-UI 块、工具卡片、diff、审批、附件都与 agent tab 一致；插件保留自己的输入框（模型/思考/Mode/Feature、附件、排队、stop）和输入框上方的 Subagent/后台任务胶囊。“主会话”胶囊已移除，AgentChat 自带父代理入口；界面、命令说明和设置跟随 Paseo App 语言，支持简体中文、英语、日语和韩语，其他语言回退到英语。
 - 面板顶部会提示 GitHub main 上是否有新版本及所需 Paseo 版本（需在终端执行 `paseo plugin update paseo-bytheway`）。
 
 ## 设置
 
 Paseo 设置 → 插件 → ByTheWay 侧聊：
 
+- 默认 Profile 适用于面板、`/btw-new` 和 `/btw` 创建的新线程。选择「使用默认模型」即可清除。Profile 未指定模型时，同一提供方沿用主会话模型，其他情况选择提供方默认模型或首个可用模型。已删除或变更的配置需要重新选择。续聊和重建沿用线程运行设置，Profile 系统提示词仅用于初次创建。
 - 默认模型（跟随主会话或指定 provider/model）；Mode、思考档和 provider features 由当前 provider/model 动态提供，新线程默认跟随主会话或 provider 默认值
 - 记住模型配置（默认开启）：按模型恢复上次实际使用的 Mode、思考档和 Features
 - 新建线程可跨 Provider 选择模型；已有线程仅支持同一 Provider 内原地切换模型（会话保持连续）
@@ -59,10 +61,11 @@ Paseo 设置 → 插件 → ByTheWay 侧聊：
 
 ## 数据与权限
 
+- 插件从当前主机的 daemon 读取 Agent Profile，默认设置仅保存所选 ID。Profile 的系统提示词与侧聊指令一并发送给所选提供方，路由备注仅留在主机配置中。线程注册表用标记区分 Profile 线程，系统提示词由 Paseo 管理。
 - 读取：通过本机 Paseo daemon 读取主会话与侧聊 agent 的时间线（用于组装上下文与界面展示），并读取侧聊 agent 的子 agent 元数据与 provider subagent 状态事件（用于输入框上方的 Subagent 管理）；
 - 写入：仅写本机插件数据目录 `~/.paseo/plugin-data/paseo-bytheway/`（线程注册表、模型配置记忆，以及你上传的非图片附件副本——图片走 Paseo 原生 images 通道、不落盘——按 `uploads/<threadId>/<messageId>/` 分组；模型配置记忆只含 Mode / 思考档 / Features 控制项，不含对话内容，最多保留最近 50 个模型）。删除线程时清理其附件目录；只有注册表中已不存在的线程遗留目录会在 14 天后自动清扫；
 - 网络：侧聊消息中的远程图片由客户端直接从其 HTTP(S) 地址加载，图片所在站点会收到该请求与客户端的网络地址；侧聊的提问、上下文、附件与工具结果会发送给你配置的模型提供方；面板打开时会向 `raw.githubusercontent.com` 读取本插件 main 分支的 `package.json` / `paseo-plugin.json` 以检查更新（仅版本号，不上传任何会话数据）；面板底部的反馈入口仅在你点击时经系统浏览器打开本仓库的 GitHub Issue 页面。
-- 权限：侧聊 agent 创建时继承主会话的 Mode、思考档与 provider features（如 opencode 的 auto_accept），权限行为默认与主会话一致。审批 UI 由宿主 AgentChat 在会话内渲染。默认策略为「跟随主会话」，插件不接管权限处理，侧聊与主会话行为一致；可选插件策略包括自动放行只读、全部拒绝、或无人处理时按设置分级超时自动拒绝；
+- 权限：使用 Profile 时，所选 Mode 与功能项决定侧聊权限，未填写的参数使用提供方默认值。跟随主会话时，侧聊 agent 创建时继承主会话的 Mode、思考档与 provider features（如 opencode 的 auto_accept），权限行为默认与主会话一致。审批 UI 由宿主 AgentChat 在会话内渲染。默认策略为「跟随主会话」，Paseo 按侧聊的实际配置处理审批；可选插件策略包括自动放行只读、全部拒绝、或无人处理时按设置分级超时自动拒绝；
 - 停止：优先通过 Paseo 工具请求取消；未生效时提示在原生标签页中停止。
 
 ## 已知限制

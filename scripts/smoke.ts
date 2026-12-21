@@ -12,8 +12,6 @@ import { connectLocalClient } from "./local-client";
 type Client = Awaited<ReturnType<typeof connectLocalClient>>["client"];
 type AgentHandle = ReturnType<Client["agents"]["ref"]>;
 
-const URL = process.env.SIDEKICK_SMOKE_URL ?? "ws://127.0.0.1:6767/ws";
-
 function fail(message: string): never {
   console.error(`FAIL: ${message}`);
   process.exit(1);
@@ -50,7 +48,12 @@ async function waitNewAnswer(handle: AgentHandle, beforeCount: number, timeoutMs
 }
 
 async function main(): Promise<void> {
-  const { daemon, client } = await connectLocalClient("bytheway-smoke", URL);
+  const url = process.env.SIDEKICK_SMOKE_URL;
+  const { daemon, client } = await connectLocalClient(
+    "bytheway-smoke",
+    url,
+    url === undefined ? process.env.PASEO_PASSWORD : undefined,
+  );
   console.log("connected");
 
   const listing = await client.agents.list({});
@@ -84,13 +87,13 @@ async function main(): Promise<void> {
     const snap1 = await agent1.refresh();
     const labels = snap1?.agent?.labels ?? {};
     if (labels.sidekick !== "1" || labels["sidekick.thread"] !== first.threadId) {
-      fail(`labels 不正确: ${JSON.stringify(labels)}`);
+      fail("labels 不正确");
     }
-    console.log(`[1] labels ok: ${JSON.stringify(labels)}`);
+    console.log("[1] labels ok");
 
     const answer1 = await waitNewAnswer(agent1, 0, 180_000);
-    if (!/smoke1/.test(answer1)) fail(`首轮回答异常: ${answer1.slice(0, 200)}`);
-    console.log(`[1] answer ok: ${answer1.slice(0, 80).replace(/\n/g, " ")}`);
+    if (!/smoke1/.test(answer1)) fail("首轮回答异常");
+    console.log("[1] answer ok");
 
     // 2. 续聊（复用）
     const before2 = await countAssistant(agent1);
@@ -103,8 +106,8 @@ async function main(): Promise<void> {
     if (second.created) fail("续聊应返回 created=false");
     if (second.threadId !== first.threadId) fail("续聊应复用同一线程");
     const answer2 = await waitNewAnswer(agent1, before2, 180_000);
-    if (!/smoke2/.test(answer2)) fail(`续聊回答异常: ${answer2.slice(0, 200)}`);
-    console.log(`[2] continue ok: ${answer2.slice(0, 80).replace(/\n/g, " ")}`);
+    if (!/smoke2/.test(answer2)) fail("续聊回答异常");
+    console.log("[2] continue ok");
 
     // 3. 归档 → stopped 校验
     await archiveThread(client, first.threadId);
@@ -128,10 +131,10 @@ async function main(): Promise<void> {
     if (rebuilt.threadId !== first.threadId) fail("重建应保留 threadId");
     const agent2 = client.agents.ref(rebuilt.agentId);
     const answer3 = await waitNewAnswer(agent2, 0, 180_000);
-    if (!/smoke3/.test(answer3)) fail(`重建回答异常: ${answer3.slice(0, 200)}`);
+    if (!/smoke3/.test(answer3)) fail("重建回答异常");
     const oldSnapshot = await client.agents.ref(first.agentId).refresh();
     if (!oldSnapshot?.agent.archivedAt) fail("重建后旧 agent 应已归档");
-    console.log(`[4] rebuild ok: ${answer3.slice(0, 80).replace(/\n/g, " ")}`);
+    console.log("[4] rebuild ok");
 
     // 5. 清理
     await removeThread(client, first.threadId);

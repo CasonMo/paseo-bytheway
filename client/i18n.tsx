@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "@getpaseo/plugin/client";
-import { messages } from "./messages";
+import { messages, resources } from "./messages";
 import { parseBythewayError } from "../shared/errors";
 
 export { messages };
@@ -85,6 +85,12 @@ export interface UIStrings {
   modelsSheetHint: string;
   modelConfigSheetHint: string;
   model: string;
+  profile: string;
+  noProfile: string;
+  profilesLoading: string;
+  profilesFailed: string;
+  noProfiles: string;
+  profileUnavailable: string;
   modelAndRunSettings: string;
   modelAndRunSettingsHint: string;
   featureOn: string;
@@ -113,6 +119,7 @@ export interface UIStrings {
   subagentsPillFailed: (count: number) => string;
   subagentsPillAttention: (count: number) => string;
   subagentsTitle: string;
+  subagentFallback: string;
   subagentsStatusNeedsInput: string;
   subagentsStatusAttention: string;
   subagentsArchiveFinished: string;
@@ -152,7 +159,7 @@ export interface UIStrings {
 
 /** 面板 / 条目文案：跟随宿主 App 语言。 */
 export function useT(): UIStrings {
-  const { t } = useTranslation(messages);
+  const { t, locale } = useTranslation(messages);
   return useMemo(
     () => ({
       close: t("close"),
@@ -233,6 +240,12 @@ export function useT(): UIStrings {
       modelsSheetHint: t("modelsSheetHint"),
       modelConfigSheetHint: t("modelConfigSheetHint"),
       model: t("model"),
+      profile: t("profile"),
+      noProfile: t("noProfile"),
+      profilesLoading: t("profilesLoading"),
+      profilesFailed: t("profilesFailed"),
+      noProfiles: t("noProfiles"),
+      profileUnavailable: t("profileUnavailable"),
       modelAndRunSettings: t("modelAndRunSettings"),
       modelAndRunSettingsHint: t("modelAndRunSettingsHint"),
       featureOn: t("featureOn"),
@@ -246,12 +259,12 @@ export function useT(): UIStrings {
 
       stoppedToast: t("stoppedToast"),
       archivedToast: t("archivedToast"),
-      archiveFailed: (error: string) => t("archiveFailed", { error }),
+      archiveFailed: (error: string) => t("archiveFailed", { error: localizeServerMessage(error, locale) }),
       renamedToast: t("renamedToast"),
-      renameFailed: (error: string) => t("renameFailed", { error }),
+      renameFailed: (error: string) => t("renameFailed", { error: localizeServerMessage(error, locale) }),
       pinnedToast: t("pinnedToast"),
       unpinnedToast: t("unpinnedToast"),
-      pinFailed: (error: string) => t("pinFailed", { error }),
+      pinFailed: (error: string) => t("pinFailed", { error: localizeServerMessage(error, locale) }),
       stopIneffective: t("stopIneffective"),
 
       subagentsPillOne: t("subagentsPillOne"),
@@ -261,6 +274,7 @@ export function useT(): UIStrings {
       subagentsPillFailed: (count: number) => t("subagentsPillFailed", { count }),
       subagentsPillAttention: (count: number) => t("subagentsPillAttention", { count }),
       subagentsTitle: t("subagentsTitle"),
+      subagentFallback: t("subagentFallback"),
       subagentsStatusNeedsInput: t("subagentsStatusNeedsInput"),
       subagentsStatusAttention: t("subagentsStatusAttention"),
       subagentsArchiveFinished: t("subagentsArchiveFinished"),
@@ -274,7 +288,7 @@ export function useT(): UIStrings {
       subagentsDetachedToast: t("subagentsDetachedToast"),
       subagentsArchiveFinishedToast: t("subagentsArchiveFinishedToast"),
       subagentsOpenParentHint: t("subagentsOpenParentHint"),
-      subagentsActionFailed: (error: string) => t("subagentsActionFailed", { error }),
+      subagentsActionFailed: (error: string) => t("subagentsActionFailed", { error: localizeServerMessage(error, locale) }),
 
       toolRunning: t("toolRunning"),
       toolCompleted: t("toolCompleted"),
@@ -288,7 +302,7 @@ export function useT(): UIStrings {
       queuePromote: t("queuePromote"),
       queueDispatching: t("queueDispatching"),
       queueSend: t("queueSend"),
-      queueActionFailed: (reason: string) => t("queueActionFailed", { reason }),
+      queueActionFailed: (reason: string) => t("queueActionFailed", { reason: localizeServerMessage(reason, locale) }),
       imageEchoLabel: t("imageEchoLabel"),
       imagePreviewTitle: t("imagePreviewTitle"),
       sideChatBadge: (count: number) => t("sideChatBadge", { count }),
@@ -298,7 +312,7 @@ export function useT(): UIStrings {
         t("update.bannerBody", { current, latest, paseo }),
       updateBannerDismiss: t("update.bannerDismiss"),
     }),
-    [t],
+    [t, locale],
   );
 }
 
@@ -307,74 +321,41 @@ export function useLocale(): string {
   return useTranslation(messages).locale;
 }
 
-/** 把服务端返回的中文提示翻译为英文（仅覆盖常见几条，其他保留原文）。 */
+// Older threads store status text directly. New RPC failures include a stable code.
+const legacyErrors: [RegExp, keyof typeof resources.en.errors][] = [
+  [/该侧聊已停止/, "thread-stopped"],
+  [/并发已达上限/, "concurrency-limit"],
+  [/线程不存在/, "thread-not-found"],
+  [/侧聊当前不在运行中/, "not-running"],
+  [/仍在运行，请先停止再重建/, "thread-running"],
+  [/^已归档$/, "archived"],
+  [/^会话不存在$/, "sessionMissing"],
+  [/^会话已归档或不存在$/, "sessionArchived"],
+  [/已发起取消请求/, "cancelRequested"],
+  [/辅助取消发起失败/, "cancel-helper-failed"],
+  [/不能切换 provider/, "provider-locked"],
+  [/运行配置切换失败/, "control-switch-failed"],
+  [/无法解析 provider 默认模式/, "provider-mode-missing"],
+  [/模型切换失败|模型切换未生效/, "modelSwitch"],
+  [/思考档切换未生效/, "thinkingSwitch"],
+  [/功能项.*切换未生效/, "featureSwitch"],
+  [/模式切换失败|模式切换未生效/, "modeSwitch"],
+  [/Paseo 工具不可用/, "toolsUnavailable"],
+  [/主会话不存在/, "main-agent-missing"],
+];
+
 export function localizeServerMessage(messageText: string, locale: string): string {
+  const language = locale.toLowerCase().split(/[-_]/)[0];
+  const catalog = language === "zh" ? resources["zh-CN"]
+    : language === "ja" || language === "ko" ? resources[language] : resources.en;
   const coded = parseBythewayError(messageText);
+  if (messageText === "not_found") return catalog.errors.queuedMissing;
+  if (language === "zh") return coded?.fallback ?? messageText;
   if (coded) {
-    const translations: Record<typeof coded.code, string> = {
-      "thread-stopped":
-        "This side thread has stopped — rebuild it to continue, or start a new one.",
-      "thread-not-found": "Thread not found.",
-      "main-agent-missing": "Main session is unavailable.",
-      "main-workspace-missing": "The main session has no workspace.",
-      "provider-locked":
-        "An existing side chat cannot switch provider — start a new thread to use another provider.",
-      "concurrency-limit":
-        "Concurrency limit reached — wait for running side chats to finish.",
-      "thread-running": "This side chat is still running — stop it before rebuilding.",
-      "cancel-helper-failed": "Failed to request cancellation.",
-      "not-running": "Side chat is not running.",
-      "control-switch-failed":
-        "Agent settings switch failed — the message was not sent. Try again from the side chat panel.",
-      "provider-mode-missing": "Could not resolve the provider's default mode.",
-    };
-    if (locale.toLowerCase().startsWith("zh")) return coded.fallback;
-    return translations[coded.code] ?? coded.fallback;
+    const translation = catalog.errors[coded.code];
+    return typeof translation === "string" ? translation : coded.fallback;
   }
-  if (locale.toLowerCase().startsWith("zh")) return messageText;
-  if (messageText.includes("该侧聊已停止")) {
-    return "This side thread has stopped — rebuild it to continue, or start a new one.";
-  }
-  if (messageText.includes("并发已达上限")) {
-    return "Concurrency limit reached — wait for running side chats to finish.";
-  }
-  if (messageText.includes("线程不存在")) return "Thread not found.";
-  if (messageText.includes("侧聊当前不在运行中")) return "Side chat is not running.";
-  if (messageText.includes("仍在运行，请先停止再重建")) {
-    return "This side chat is still running — stop it before rebuilding.";
-  }
-  if (messageText === "已停止") return "Stopped";
-  if (messageText === "已归档") return "Archived";
-  if (messageText === "会话不存在") return "Session not found";
-  if (messageText === "会话已归档或不存在") return "Session archived or unavailable";
-  if (messageText.includes("已发起取消请求")) {
-    return "Cancellation requested (experimental). If it does not take effect in 5s, open the tab to stop.";
-  }
-  if (messageText.includes("辅助取消发起失败")) return "Failed to request cancellation.";
-  if (messageText.includes("不能切换 provider")) {
-    return "An existing side chat cannot switch provider — start a new thread to use another provider.";
-  }
-  if (messageText.includes("运行配置切换失败")) {
-    return "Agent settings switch failed — the message was not sent. Try again from the side chat panel.";
-  }
-  if (messageText.includes("无法解析 provider 默认模式")) {
-    return "Could not resolve the provider's default mode.";
-  }
-  if (messageText.includes("模型切换失败") || messageText.includes("模型切换未生效")) {
-    return "Model switch failed — try again, or start a new thread with the desired model.";
-  }
-  if (messageText.includes("思考档切换未生效")) {
-    return "Thinking level switch failed — the message was not sent. Try another level or open the agent tab.";
-  }
-  if (messageText.includes("功能项") && messageText.includes("切换未生效")) {
-    return "Feature switch failed — the message was not sent. Try again from the side chat panel.";
-  }
-  if (messageText.includes("模式切换失败") || messageText.includes("模式切换未生效")) {
-    return "Mode switch failed — the message was not sent. Try again, or switch the mode from the agent's native tab.";
-  }
-  if (messageText.includes("Paseo 工具不可用")) {
-    return "Paseo tools are unavailable on this host (enable daemon.mcp.injectIntoAgents).";
-  }
-  if (messageText.includes("主会话不存在")) return "Main session is unavailable.";
-  return messageText;
+  if (messageText === "已停止") return catalog.statusStopped;
+  const match = legacyErrors.find(([pattern]) => pattern.test(messageText));
+  return match ? catalog.errors[match[1]] : messageText;
 }
