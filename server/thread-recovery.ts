@@ -15,6 +15,7 @@ import {
   type AgentSnapshot,
   type PaseoApi,
 } from "./thread-metadata";
+import { timelineAgent } from "./agent-lookup";
 import { sweepStaleUploads } from "./uploads";
 
 const HELPER_STALE_MS = 10 * 60_000;
@@ -145,7 +146,7 @@ export async function recoverThreadsFromAgents(paseo: PaseoApi): Promise<void> {
   }
 }
 
-/** 列表前批量刷状态：一次 agents.list 映射所有线程，避免 N+1 refresh。 */
+/** 列表前批量刷状态：先用 agents.list 批量映射，仅对遗漏的会话单独查询。 */
 export async function refreshThreadStates(
   paseo: PaseoApi,
   mainAgentId: string,
@@ -173,7 +174,17 @@ export async function refreshThreadStates(
       statuses[thread.id] = "closed";
       continue;
     }
-    const agent = agentsById.get(thread.agentId);
+    let agent = agentsById.get(thread.agentId);
+    if (!agent) {
+      try {
+        agent = (await timelineAgent(paseo.agents.ref(thread.agentId))) ?? undefined;
+      } catch {
+        // A failed read cannot tell us whether this thread has been archived.
+        statuses[thread.id] = "idle";
+        continue;
+      }
+      if (registry.getThread(thread.id) !== thread) continue;
+    }
     if (!agent) {
       registry.upsertThread({ ...thread, state: "stopped", stateReason: "会话不存在" });
       statuses[thread.id] = "closed";

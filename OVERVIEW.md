@@ -5,7 +5,7 @@ main session keeps working, and nothing is written to the main transcript.
 
 ## How it works
 
-Each side thread is backed by a temporary agent in the same workspace:
+Each side thread runs in the main agent’s workspace, including workspaces without a project.
 
 - When a thread starts (from the panel or the `/btw`-family commands), the plugin puts a
   main-session brief (title, cwd, latest user message) in the side agent's systemPrompt,
@@ -14,8 +14,8 @@ Each side thread is backed by a temporary agent in the same workspace:
 - The host `AgentChat` renders the side agent's timeline live (text, thinking, tool calls,
   todos, permissions, and Gen-UI), while the plugin keeps its own composer below it;
 - The thread directory follows Paseo agent updates live, with a 60-second metadata fallback;
-  the daemon reads agents in one batch instead of refreshing each thread separately; a
-  continued send updates from those live events instead of waiting for a full list refresh;
+  the daemon checks agents in a batch and looks up missing agents individually.
+  Continued sends use live updates.
 - The composer shows the active side agent's background work with a stop action; workspace
   rows show a side-chat badge and every main agent's composer gets a side-chat entry;
 - The composer shows the live queued-message count; open it to inspect, withdraw, or send
@@ -149,7 +149,9 @@ You can scroll through messages between the tabs and the composer.
   saved profile keep their own settings.
 - Reads: main-session and side-agent timelines through the local Paseo daemon (for
   context assembly and UI display), plus child-agent metadata and provider subagent status
-  events for the composer Subagent manager;
+  events for the composer Subagent manager. If the directory omits an agent, the plugin
+  requests one timeline entry and uses the accompanying agent snapshot to check the
+  workspace and session status.
 - Writes: the local plugin data directory `~/.paseo/plugin-data/paseo-bytheway/`
   (thread registry, model settings memory, and the non-image files you upload under
   `uploads/<threadId>/<messageId>/`; images use Paseo's native image channel and are not

@@ -1,3 +1,4 @@
+import { readAgent } from "./server/agent-lookup";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   modelConfigsList,
@@ -115,8 +116,8 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(profileFeatures, async (input, { paseo }) => {
     const profile = await getProfile(paseo, input.id, input.revision);
-    const main = await paseo.agents.ref(input.mainAgentId).refresh();
-    if (!main) throw profileUnavailable();
+    const main = await readAgent(paseo.agents.ref(input.mainAgentId));
+    if (!main || main.agent.archivedAt) throw profileUnavailable();
     const result = await paseo.providers.listFeatures({
       provider: `${profile.view.provider}/${input.model}`,
       cwd: main.agent.cwd,

@@ -57,6 +57,12 @@ describe("localizeServerMessage", () => {
     expect(localizeServerMessage("External error", locale)).toBe("External error");
   });
 
+  it("removes the daemon wrapper around plugin errors", () => {
+    const wrapped = "Request failed: [[bytheway:main-agent-missing]] 主会话不可用 requestType=plugin.rpc.invoke.request code=handler_error";
+    expect(localizeServerMessage(wrapped, "zh-CN")).toBe("主会话不可用");
+    expect(localizeServerMessage(wrapped, "en")).toBe(resources.en.errors["main-agent-missing"]);
+  });
+
   it("leaves Chinese messages unchanged", () => {
     const message = "运行配置切换失败：未知原因";
     expect(localizeServerMessage(message, "zh-CN")).toBe(message);

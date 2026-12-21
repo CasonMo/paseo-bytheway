@@ -4,7 +4,7 @@
 
 ## 它是怎么工作的
 
-每条侧聊线程的背后是一个运行在同一工作区的临时 agent：
+侧聊 agent 与主会话共用工作区，也支持未关联项目的工作区。
 
 - 从面板或 `/btw` 等命令发起后，插件在 daemon 侧读取主会话概览（标题、目录、最近用户消息）并写入 side agent 的 systemPrompt；首轮历史快照作为 `main-session-context.md` 附件随首条消息发送，然后把问题发给该 agent；
 - 宿主 `AgentChat` 实时渲染侧聊 agent 的时间线（文本、思考、工具调用、待办、权限、Gen-UI），插件在下方保留自己的输入框；
@@ -62,7 +62,7 @@
 ## 数据与权限
 
 - 插件从当前主机的 daemon 读取 Agent Profile，默认设置仅保存所选 ID。Profile 的系统提示词与侧聊指令一并发送给所选提供方，路由备注仅留在主机配置中。线程注册表用标记区分 Profile 线程，系统提示词由 Paseo 管理。
-- 读取：通过本机 Paseo daemon 读取主会话与侧聊 agent 的时间线（用于组装上下文与界面展示），并读取侧聊 agent 的子 agent 元数据与 provider subagent 状态事件（用于输入框上方的 Subagent 管理）；
+- 读取：通过本机 Paseo daemon 读取主会话与侧聊 agent 的时间线（用于组装上下文与界面展示）。当会话目录缺少对应记录时，插件请求一条时间线记录，用随附的 agent 快照核对工作区和会话状态。插件还会读取侧聊 agent 的子 agent 元数据与 provider subagent 状态事件（用于输入框上方的 Subagent 管理）；
 - 写入：仅写本机插件数据目录 `~/.paseo/plugin-data/paseo-bytheway/`（线程注册表、模型配置记忆，以及你上传的非图片附件副本——图片走 Paseo 原生 images 通道、不落盘——按 `uploads/<threadId>/<messageId>/` 分组；模型配置记忆只含 Mode / 思考档 / Features 控制项，不含对话内容，最多保留最近 50 个模型）。删除线程时清理其附件目录；只有注册表中已不存在的线程遗留目录会在 14 天后自动清扫；
 - 网络：侧聊消息中的远程图片由客户端直接从其 HTTP(S) 地址加载，图片所在站点会收到该请求与客户端的网络地址；侧聊的提问、上下文、附件与工具结果会发送给你配置的模型提供方；面板打开时会向 `raw.githubusercontent.com` 读取本插件 main 分支的 `package.json` / `paseo-plugin.json` 以检查更新（仅版本号，不上传任何会话数据）；面板底部的反馈入口仅在你点击时经系统浏览器打开本仓库的 GitHub Issue 页面。
 - 权限：使用 Profile 时，所选 Mode 与功能项决定侧聊权限，未填写的参数使用提供方默认值。跟随主会话时，侧聊 agent 创建时继承主会话的 Mode、思考档与 provider features（如 opencode 的 auto_accept），权限行为默认与主会话一致。审批 UI 由宿主 AgentChat 在会话内渲染。默认策略为「跟随主会话」，Paseo 按侧聊的实际配置处理审批；可选插件策略包括自动放行只读、全部拒绝、或无人处理时按设置分级超时自动拒绝；

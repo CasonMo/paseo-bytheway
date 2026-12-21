@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { readAgent, timelineAgent, workspaceAgents, type AgentLookup } from "./agent-lookup";
 import { getProfile, profileUnavailable } from "./profiles";
 import { profileModel } from "../shared/profile-model";
 import { PROMPT_MARKERS } from "./prompt-markers";
@@ -116,16 +117,23 @@ async function resolveContextMode(paseo: PaseoApi, settings: SidekickSettings): 
 /* ------------------------------------------------------------------ */
 
 async function assertConcurrency(paseo: PaseoApi, settings: SidekickSettings): Promise<void> {
-  let entries: Array<{ agent: { status: string; labels?: Record<string, string> } }> = [];
+  const running = new Set<string>();
   try {
     const listing = await paseo.agents.list({
       filter: { labels: { sidekick: "1" }, statuses: ["running"], includeArchived: false },
     });
-    entries = listing.entries as typeof entries;
+    for (const { agent } of listing.entries) running.add(agent.id);
   } catch {
     return; // 列表失败不阻塞发送
   }
-  if (entries.length >= settings.maxConcurrentTotal) {
+  for (const id of registry.knownThreadIds()) {
+    if (running.size >= settings.maxConcurrentTotal) break;
+    const thread = registry.getThread(id);
+    if (!thread?.timelineLookup || thread.state !== "open" || running.has(thread.agentId)) continue;
+    const agent = await timelineAgent(paseo.agents.ref(thread.agentId)).catch(() => null);
+    if (agent?.status === "running" && !agent.archivedAt) running.add(agent.id);
+  }
+  if (running.size >= settings.maxConcurrentTotal) {
     throw bythewayError(
       "concurrency-limit",
       `侧聊总并发已达上限（${settings.maxConcurrentTotal}），请等待现有侧聊完成`,
@@ -182,8 +190,10 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
     }
   }
 
-  const mainRef = await paseo.agents.ref(input.mainAgentId).refresh();
-  if (!mainRef) throw bythewayError("main-agent-missing", "主会话不存在或已不可用");
+  const mainRef = await readAgent(paseo.agents.ref(input.mainAgentId));
+  if (!mainRef || mainRef.agent.archivedAt) {
+    throw bythewayError("main-agent-missing", "主会话不存在或已不可用");
+  }
   const main = mainRef.agent;
   if (!main.workspaceId) {
     throw bythewayError("main-workspace-missing", "主会话没有所属 workspace，无法创建旁路会话");
@@ -238,6 +248,7 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
   const record = await createThread(paseo, settings, {
     mainAgentId: input.mainAgentId,
     workspaceId: main.workspaceId,
+    main: mainRef,
     provider,
     model,
     mode: input.mode,
@@ -252,10 +263,6 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
     contextMode,
     seedFromAgentId: input.continuationOf ?? null,
     messageId: messageIdForRequest(input.clientRequestId),
-    mainTitle: main.title ?? null,
-    mainCwd: main.cwd ?? null,
-    mainProvider: main.provider,
-    mainModel: main.model ?? null,
   });
   if (input.clientRequestId) registry.rememberRequestId(input.clientRequestId, record.id);
   return {
@@ -275,7 +282,7 @@ async function continueThread(
   contextMode: ContextModeInfo,
 ): Promise<AskResult> {
   const handle = paseo.agents.ref(thread.agentId);
-  const snapshot = await handle.refresh();
+  const snapshot = await readAgent(handle);
   const agent = snapshot?.agent;
   if (!agent || agent.archivedAt) {
     registry.upsertThread({
@@ -311,7 +318,7 @@ async function continueThread(
   const attachments: OutgoingAttachment[] = [];
   let nextBriefVersion = thread.contextBriefVersion ?? 0;
   if (nextBriefVersion < 1) {
-    const mainRef = await paseo.agents.ref(thread.mainAgentId).refresh().catch(() => null);
+    const mainRef = await readAgent(paseo.agents.ref(thread.mainAgentId)).catch(() => null);
     const main = mainRef?.agent;
     attachments.push(
       textAttachment(
@@ -390,7 +397,7 @@ async function continueThread(
     await appendImageEcho(paseo, thread.agentId, input.echoImages, userAttachments);
   }
 
-  const after = await handle.refresh().catch(() => null);
+  const after = await readAgent(handle).catch(() => null);
   const updated = after?.agent ?? agent;
   const nextModel = updated.model ?? thread.model;
   const nextModeId = updated.currentModeId ?? thread.modeId;
@@ -428,6 +435,7 @@ async function continueThread(
 
 interface CreateThreadInput {
   mainAgentId: string;
+  main: AgentLookup;
   workspaceId: string;
   provider: string;
   model: string;
@@ -443,10 +451,6 @@ interface CreateThreadInput {
   contextMode: ContextModeInfo;
   seedFromAgentId: string | null;
   messageId: string;
-  mainTitle: string | null;
-  mainCwd: string | null;
-  mainProvider: string | null;
-  mainModel: string | null;
 }
 
 function composeSystemPrompt(
@@ -482,10 +486,10 @@ async function createThread(
   contextBlocks.push(
     buildSessionBrief({
       mainAgentId: input.mainAgentId,
-      title: input.mainTitle,
-      cwd: input.mainCwd,
-      provider: input.mainProvider,
-      model: input.mainModel,
+      title: input.main.agent.title ?? null,
+      cwd: input.main.agent.cwd ?? null,
+      provider: input.main.agent.provider,
+      model: input.main.agent.model ?? null,
       tail,
     }),
   );
@@ -559,6 +563,7 @@ async function createThread(
   const title = `[侧聊] ${truncateOneLine(question)}`;
   const spawned = await spawnSideAgent(paseo, {
     workspaceId: input.workspaceId,
+    workspaceSnapshot: input.main,
     threadId,
     fromProfile: input.fromProfile,
     mainAgentId: input.mainAgentId,
@@ -592,6 +597,7 @@ async function createThread(
     workspaceId: input.workspaceId,
     agentId: spawned.agentId,
     fromProfile: input.fromProfile,
+    timelineLookup: createdSnapshot?.fromTimeline ?? input.main.fromTimeline,
     title,
     mode: effectiveThreadMode,
     provider: input.provider,
@@ -614,7 +620,7 @@ async function createThread(
   console.log(
     `[bytheway] thread ${threadId} created (agent ${spawned.agentId}, mode=${input.mode})`,
   );
-  maybeGenerateTitle(paseo, settings, record);
+  maybeGenerateTitle(paseo, settings, record, input.main);
   return record;
 }
 
@@ -622,7 +628,12 @@ async function createThread(
  * 异步为线程生成简短标题：创建隐藏的临时 agent，用线程同款 provider/model 生成；
  * 仅在用户未手动改名（标题仍是最初的截断提问）时覆盖。
  */
-function maybeGenerateTitle(paseo: PaseoApi, settings: SidekickSettings, record: ThreadRecord): void {
+function maybeGenerateTitle(
+  paseo: PaseoApi,
+  settings: SidekickSettings,
+  record: ThreadRecord,
+  workspaceSnapshot: AgentLookup,
+): void {
   if (!settings.aiTitles) return;
   const threadId = record.id;
   const baseTitle = record.title;
@@ -644,7 +655,7 @@ function maybeGenerateTitle(paseo: PaseoApi, settings: SidekickSettings, record:
 
   void (async () => {
     try {
-      const helper = await paseo.workspaces.ref(record.workspaceId).agents.create({
+      const helper = await workspaceAgents(paseo, record.workspaceId, workspaceSnapshot).create({
         config: { provider: titleModel ? `${titleProvider}/${titleModel}` : titleProvider },
         title: "[侧聊·命名]",
         labels: { sidekick: "helper" },
@@ -765,7 +776,7 @@ export async function rebuildThread(
   }
 
   // 跟随主会话：线程没记录思考档或换过模型时，从主会话重新继承；features 按 provider 继承
-  const mainRef = await paseo.agents.ref(thread.mainAgentId).refresh().catch(() => null);
+  const mainRef = await readAgent(paseo.agents.ref(thread.mainAgentId)).catch(() => null);
   const main = mainRef?.agent ?? null;
   const fallbackThinkingOptionId =
     provider === thread.provider && model === thread.model
@@ -795,7 +806,7 @@ export async function rebuildThread(
   }
 
   const oldAgentId = thread.agentId;
-  const oldSnapshot = await paseo.agents.ref(oldAgentId).refresh().catch(() => null);
+  const oldSnapshot = await readAgent(paseo.agents.ref(oldAgentId)).catch(() => null);
   if (oldSnapshot?.agent.status === "running") {
     throw bythewayError("thread-running", "该侧聊仍在运行，请先停止再重建");
   }
@@ -895,8 +906,10 @@ export async function rebuildThread(
   }
 
   const now = Date.now();
+  const workspaceSnapshot = mainRef?.agent.workspaceId === thread.workspaceId ? mainRef : oldSnapshot;
   const spawned = await spawnSideAgent(paseo, {
     workspaceId: thread.workspaceId,
+    workspaceSnapshot,
     threadId: thread.id,
     fromProfile: thread.fromProfile,
     mainAgentId: thread.mainAgentId,
@@ -925,6 +938,7 @@ export async function rebuildThread(
   const record: ThreadRecord = {
     ...thread,
     agentId: spawned.agentId,
+    timelineLookup: createdSnapshot?.fromTimeline ?? workspaceSnapshot?.fromTimeline,
     mode: nextThreadMode,
     provider,
     model,
@@ -961,7 +975,7 @@ export async function cancelThread(
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
   if (!thread) throw bythewayError("thread-not-found", "线程不存在");
-  const snapshot = await paseo.agents.ref(thread.agentId).refresh();
+  const snapshot = await readAgent(paseo.agents.ref(thread.agentId));
   if (!snapshot || snapshot.agent.status !== "running") {
     return {
       requested: false,
@@ -969,7 +983,7 @@ export async function cancelThread(
     };
   }
   try {
-    const helper = await paseo.workspaces.ref(thread.workspaceId).agents.create({
+    const helper = await workspaceAgents(paseo, thread.workspaceId, snapshot).create({
       config: { provider: thread.model ? `${thread.provider}/${thread.model}` : thread.provider },
       title: "[侧聊·取消辅助]",
       prompt: `请调用 MCP 工具 cancel_agent，参数 agentId=${thread.agentId}，中止该 agent 的当前运行。成功后回复 done；如果工具不可用请回复 tool-unavailable。`,
@@ -1024,7 +1038,7 @@ export async function flushQueuedThread(
     queued.clear(threadId);
     return;
   }
-  const snapshot = await paseo.agents.ref(thread.agentId).refresh().catch(() => null);
+  const snapshot = await readAgent(paseo.agents.ref(thread.agentId)).catch(() => null);
   if (snapshot?.agent.status === "running") return;
   const item = queued.takeFirst(threadId);
   if (!item) return;

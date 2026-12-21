@@ -32,6 +32,7 @@ vi.mock("./registry", () => ({
 import { readProfiles } from "./profiles";
 import { askThread, flushQueuedThread, queueThread, rebuildThread } from "./threads";
 import * as queued from "./queue";
+import { refreshThreadStates } from "./thread-recovery";
 
 const settings = {
   defaultModel: "follow",
@@ -56,6 +57,7 @@ interface FakeState {
   echoes: unknown[];
   failSend: boolean;
   oldStatus: "idle" | "running";
+  projectless?: boolean;
 }
 
 function threadRecord(patch: Partial<ThreadRecord> & Pick<ThreadRecord, "id">): ThreadRecord {
@@ -86,6 +88,7 @@ function agentSnapshot(id: string, status: "idle" | "running") {
   return {
     id,
     workspaceId: "ws",
+    cwd: "example-workspace",
     provider: "codex",
     model: "gpt",
     status,
@@ -113,7 +116,7 @@ function fakePaseo(state: FakeState, agentProfiles: unknown[] = []): PaseoApi {
   };
   const handle = (id: string) => ({
     id,
-    refresh: async () => ({ agent: agentSnapshot(id, state.oldStatus) }),
+    refresh: async () => state.projectless ? null : { agent: agentSnapshot(id, state.oldStatus) },
     archive: async () => {
       state.archived.push(id);
       return { archivedAt: new Date().toISOString() };
@@ -128,7 +131,13 @@ function fakePaseo(state: FakeState, agentProfiles: unknown[] = []): PaseoApi {
       if (state.failSend) throw new Error("send failed");
     },
     timeline: {
-      refetch: async () => page,
+      refetch: async () => ({
+        ...page,
+        agent: id === "missing" ? null : {
+          ...agentSnapshot(id === "mismatch" ? "other" : id, state.oldStatus),
+          archivedAt: state.archived.includes(id) ? new Date(1).toISOString() : null,
+        },
+      }),
       append: async (item: unknown) => {
         state.echoes.push(item);
         return { item } as any;
@@ -142,9 +151,12 @@ function fakePaseo(state: FakeState, agentProfiles: unknown[] = []): PaseoApi {
         handle(typeof id === "string" ? id : id.id) as any,
     },
     workspaces: {
-      ref: () => ({
+      ref: (workspace: unknown) => ({
         agents: {
           create: async (options: unknown) => {
+            if (state.projectless) {
+              expect(workspace).toMatchObject({ id: "ws", workspaceDirectory: "example-workspace" });
+            }
             state.created.push(options);
             return { id: `created-${state.created.length}` } as any;
           },
@@ -349,6 +361,63 @@ describe("saved profiles", () => {
       .rejects.toThrow("profile-unavailable");
     expect(state.created).toHaveLength(0);
   });
+});
+
+describe("projectless workspaces", () => {
+  const request = {
+    mainAgentId: "main",
+    question: "hi",
+    mode: "ask" as const,
+    target: { kind: "new" as const },
+  };
+
+  it("creates, lists, continues and rebuilds when only timeline snapshots are available", async () => {
+    const state = { ...resetState(), projectless: true };
+    const client = fakePaseo(state);
+    const result = await askThread(client, settings, request);
+    const threadId = result.threadId;
+    expect(state.created[0]).not.toHaveProperty("parent");
+    expect((await refreshThreadStates(client, "main"))[threadId]).toBe("idle");
+    expect(registryState.threads.get(threadId).state).toBe("open");
+    const continued = await askThread(client, settings, {
+      ...request, target: { kind: "continue", threadId },
+    });
+    expect(continued.created).toBe(false);
+    expect(state.sends).toBe(1);
+    await rebuildThread(client, { ...settings, attachToMain: true }, threadId, "continue");
+    expect(state.created[1]).toMatchObject({ parent: "main" });
+  });
+
+  it("counts running side chats omitted from the provider directory", async () => {
+    const state = { ...resetState(), projectless: true };
+    const client = fakePaseo(state);
+    await askThread(client, settings, request);
+    state.oldStatus = "running";
+    await expect(askThread(client, { ...settings, maxConcurrentTotal: 1 }, request))
+      .rejects.toThrow("concurrency-limit");
+    expect(state.created).toHaveLength(1);
+  });
+
+  it("does not stop an open thread when an omitted snapshot cannot be read", async () => {
+    const state = { ...resetState(), projectless: true };
+    const client = fakePaseo(state);
+    const result = await askThread(client, settings, request);
+    const handle = client.agents.ref(result.agentId);
+    vi.spyOn(handle.timeline, "refetch").mockRejectedValue(new Error("disconnected"));
+    vi.spyOn(client.agents, "ref").mockReturnValue(handle);
+    await refreshThreadStates(client, "main");
+    expect(registryState.threads.get(result.threadId).state).toBe("open");
+  });
+
+  it.each(["missing", "mismatch", "archived"])(
+    "rejects an unusable parent snapshot (%s)",
+    async (mainAgentId) => {
+      const state = { ...resetState(), projectless: true, archived: ["archived"] };
+      await expect(askThread(fakePaseo(state), settings, { ...request, mainAgentId }))
+        .rejects.toThrow("main-agent-missing");
+      expect(state.created).toHaveLength(0);
+    },
+  );
 });
 
 describe("askThread", () => {

@@ -15,6 +15,8 @@ export interface ThreadRecord {
   title: string;
   mode: ThreadMode;
   fromProfile?: boolean;
+  /** This host omits the agent from its directory. */
+  timelineLookup?: boolean;
   provider: string;
   model: string;
   modeId: string | null;
@@ -35,6 +37,7 @@ export type { FeatureValues, ThreadMode, ThreadState, ThreadView };
 
 export function toThreadView(record: ThreadRecord): ThreadView {
   const {
+    timelineLookup: _timelineLookup,
     syncCursor: _syncCursor,
     contextBriefVersion: _contextBriefVersion,
     ...view

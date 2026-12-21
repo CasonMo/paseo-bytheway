@@ -22,6 +22,10 @@ export function bythewayError(code: BythewayErrorCode, fallback: string): Error 
 export function parseBythewayError(
   message: string,
 ): { code: BythewayErrorCode; fallback: string } | null {
+  // Paseo may wrap plugin RPC failures in a transport prefix and diagnostic suffix.
+  message = message
+    .replace(/^Request failed:\s*/, "")
+    .replace(/\s+requestType=plugin\.rpc\.invoke\.request(?:\s+code=\S+)?$/, "");
   if (!message.startsWith(PREFIX)) return null;
   const end = message.indexOf(SUFFIX);
   if (end < PREFIX.length) return null;

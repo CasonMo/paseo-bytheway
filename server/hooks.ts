@@ -1,3 +1,4 @@
+import { readAgent } from "./agent-lookup";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import type { SidekickSettings } from "../shared/settings";
 import { notificationContent, shouldNotifyPermission } from "../shared/notification-policy";
@@ -59,7 +60,7 @@ export function registerPermissionAutoHandlers(
         timers.delete(timer);
         void (async () => {
           try {
-            const snapshot = await paseo.agents.ref(agentId).refresh();
+            const snapshot = await readAgent(paseo.agents.ref(agentId));
             const pending = snapshot?.agent.pendingPermissions ?? [];
             if (!pending.some((entry) => entry.id === event.request.id)) return; // 已被处理
             await paseo.agents.ref(agentId).respondToPermission({

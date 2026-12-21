@@ -1,3 +1,4 @@
+import { readAgent, workspaceAgents, type AgentLookup } from "./agent-lookup";
 import type { OutgoingImage } from "../shared/attachments";
 import type { TimelineSyncCursor } from "../shared/types";
 import type { UploadedFileAttachment } from "./uploads";
@@ -17,6 +18,7 @@ export type OutgoingAttachment = OutgoingTextAttachment | UploadedFileAttachment
 
 export interface SpawnSideAgentInput {
   workspaceId: string;
+  workspaceSnapshot: AgentLookup | null;
   threadId: string;
   mainAgentId: string;
   fromProfile?: boolean;
@@ -39,7 +41,7 @@ export interface SpawnSideAgentInput {
 
 export interface SpawnedSideAgent {
   agentId: string;
-  snapshot: Awaited<ReturnType<ReturnType<PaseoApi["agents"]["ref"]>["refresh"]>>;
+  snapshot: AgentLookup | null;
 }
 
 /** create/rebuild 共用的 agent 创建入口，保证 labels、metadata、附件和 parent 行为一致。 */
@@ -55,7 +57,8 @@ export async function spawnSideAgent(
     syncCursor: input.syncCursor,
     updatedAt: input.updatedAt,
   }) as Record<string, JsonValue>;
-  const handle = await paseo.workspaces.ref(input.workspaceId).agents.create({
+  const agents = workspaceAgents(paseo, input.workspaceId, input.workspaceSnapshot);
+  const handle = await agents.create({
     config: {
       provider: input.model ? `${input.provider}/${input.model}` : input.provider,
       ...(input.modeId ? { modeId: input.modeId } : {}),
@@ -77,6 +80,6 @@ export async function spawnSideAgent(
     metadata,
     ...(input.attachToMain ? { parent: input.mainAgentId } : {}),
   });
-  const snapshot = await paseo.agents.ref(handle.id).refresh().catch(() => null);
+  const snapshot = await readAgent(paseo.agents.ref(handle.id)).catch(() => null);
   return { agentId: handle.id, snapshot };
 }
