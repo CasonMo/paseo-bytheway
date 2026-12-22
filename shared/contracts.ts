@@ -14,6 +14,9 @@ import { imageEchoSchema } from "./image-echo";
 export const threadModeSchema = z.enum(["ask", "work"]);
 export type ThreadMode = z.infer<typeof threadModeSchema>;
 
+/** Client App locale used to select agent-facing prompt language. */
+const promptLocaleSchema = z.string().trim().max(35).optional();
+
 export const featureValuesSchema = z.record(z.string(), z.unknown());
 export type FeatureValues = z.infer<typeof featureValuesSchema>;
 
@@ -179,6 +182,7 @@ export const threadsAsk = defineRpc({
       /** 换模型/模式新开线程时：接续的旧线程 agent id（新线程会读取其上下文）。 */
       continuationOf: z.string().min(1).optional(),
       clientRequestId: z.string().min(1).max(200).optional(),
+      locale: promptLocaleSchema,
     })
     .refine((input) => input.question.length > 0 || (input.attachments?.length ?? 0) > 0, {
       message: "question or attachments required",
@@ -222,13 +226,14 @@ export const threadsRebuild = defineRpc({
     thinkingOptionId: z.string().min(1).max(200).nullable().optional(),
     featureValues: featureValuesInputSchema.optional(),
     clientRequestId: z.string().min(1).max(200).optional(),
+    locale: promptLocaleSchema,
   }),
   output: z.object({ threadId: z.string(), agentId: z.string() }),
 });
 
 export const threadsCancel = defineRpc({
   name: "bytheway.threads.cancel",
-  input: z.object({ threadId: z.string().min(1) }),
+  input: z.object({ threadId: z.string().min(1), locale: promptLocaleSchema }),
   output: z.object({
     requested: z.boolean(),
     note: z.string(),
@@ -250,6 +255,7 @@ export const threadsQueue = defineRpc({
       question: z.string().trim().max(8000),
       attachments: userAttachmentsSchema.optional(),
       echoImages: imageEchoSchema.optional(),
+      locale: promptLocaleSchema,
     })
     .refine((input) => input.question.length > 0 || (input.attachments?.length ?? 0) > 0, {
       message: "question or attachments required",

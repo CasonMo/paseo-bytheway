@@ -8,6 +8,7 @@ export interface QueuedSend {
   question: string;
   attachments?: UserAttachment[];
   echoImages?: ImageEchoData;
+  locale?: string;
   createdAt: number;
 }
 
@@ -25,6 +26,7 @@ export function enqueue(
   question: string,
   attachments?: UserAttachment[],
   echoImages?: ImageEchoData,
+  locale?: string,
 ): QueuedSend {
   const item: QueuedSend = {
     id: randomUUID(),
@@ -32,6 +34,7 @@ export function enqueue(
     question,
     ...(attachments && attachments.length > 0 ? { attachments } : {}),
     ...(echoImages ? { echoImages } : {}),
+    ...(locale ? { locale } : {}),
     createdAt: Date.now(),
   };
   const queue = queues.get(threadId) ?? [];

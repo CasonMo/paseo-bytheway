@@ -184,13 +184,14 @@ export default function contribute(server: PluginServerContext) {
       input.attachments,
       input.clientRequestId,
       input.echoImages,
+      input.locale,
     );
     await rememberEffectiveConfig(values, result.effectiveConfig);
     return { threadId: result.threadId, agentId: result.agentId };
   });
 
   server.handle(threadsCancel, async (input, { paseo }) => {
-    return cancelThread(paseo, input.threadId);
+    return cancelThread(paseo, input.threadId, input.locale);
   });
 
   server.handle(threadsQueue, async (input, { paseo }) => {
@@ -202,6 +203,7 @@ export default function contribute(server: PluginServerContext) {
       input.question,
       input.attachments,
       input.echoImages,
+      input.locale,
     );
   });
 

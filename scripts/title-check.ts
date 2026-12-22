@@ -2,6 +2,7 @@
 import { sidekickSettings } from "../shared/settings";
 import { askThread, removeThread } from "../server/threads";
 import { getThread } from "../server/registry";
+import { stripThreadTitlePrefix } from "../shared/thread-title";
 import { connectLocalClient } from "./local-client";
 
 async function main(): Promise<void> {
@@ -40,7 +41,10 @@ async function main(): Promise<void> {
     }
   }
   console.log("final title:", title);
-  console.log(title !== initial && !title.startsWith("[侧聊]") ? "TITLE OK" : "TITLE UNCHANGED");
+  const generated =
+    title !== initial &&
+    stripThreadTitlePrefix(title) !== stripThreadTitlePrefix(initial);
+  console.log(generated ? "TITLE OK" : "TITLE UNCHANGED");
 
   await removeThread(client, result.threadId);
   console.log("cleaned");

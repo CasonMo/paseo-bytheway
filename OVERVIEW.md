@@ -11,6 +11,11 @@ Each side thread runs in the main agent’s workspace, including workspaces with
   main-session brief (title, cwd, latest user message) in the side agent's systemPrompt,
   sends the first-turn history snapshot as a `main-session-context.md` attachment, and sends the
   question to that agent;
+- Text sent to the side agent follows the Paseo app language: system prompts, context
+  snapshots and incremental updates, tool action summaries, continuation/rebuild prompts,
+  cancel-helper prompts, and AI title prompts use Chinese for `zh` and English for all
+  other locales. New thread titles use `[侧聊]` or `[ByTheWay]` accordingly, and both
+  prefixes are stripped from the panel's tab/list display;
 - The host `AgentChat` renders the side agent's timeline live (text, thinking, tool calls,
   todos, permissions, and Gen-UI), while the plugin keeps its own composer below it;
 - The thread directory follows Paseo agent updates live, with a 60-second metadata fallback;
@@ -37,7 +42,10 @@ Each side thread runs in the main agent’s workspace, including workspaces with
 
 ## Usage
 
-The panel, command descriptions and settings follow the Paseo app language. English, Simplified Chinese, Japanese and Korean are supported, with English as the fallback.
+The panel, command descriptions and settings follow the Paseo app language. English,
+Simplified Chinese, Japanese and Korean are supported, with English as the fallback.
+Agent-facing prompts and AI titles also follow the app language: Chinese for `zh`,
+English otherwise.
 
 - `/btw <question>` continues the current side thread (or starts one); a bare `/btw` just
   opens the panel without creating anything; `/btw-new <question>` starts a new one, and

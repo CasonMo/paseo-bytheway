@@ -52,6 +52,7 @@ interface FakeState {
   archived: string[];
   cleared: string[];
   created: unknown[];
+  helperRuns: Array<{ title?: string; prompt: string }>;
   sends: number;
   lastSendOptions: unknown;
   echoes: unknown[];
@@ -158,7 +159,17 @@ function fakePaseo(state: FakeState, agentProfiles: unknown[] = []): PaseoApi {
               expect(workspace).toMatchObject({ id: "ws", workspaceDirectory: "example-workspace" });
             }
             state.created.push(options);
-            return { id: `created-${state.created.length}` } as any;
+            return {
+              id: `created-${state.created.length}`,
+              run: async (prompt: string) => {
+                state.helperRuns.push({
+                  title: (options as { title?: string } | undefined)?.title,
+                  prompt,
+                });
+                return { lastMessage: "Short title" };
+              },
+              archive: async () => ({ archivedAt: new Date().toISOString() }),
+            } as any;
           },
         },
       }),
@@ -182,6 +193,7 @@ function resetState(): FakeState {
     archived: [],
     cleared: [],
     created: [],
+    helperRuns: [],
     sends: 0,
     lastSendOptions: null,
     echoes: [],
@@ -421,6 +433,98 @@ describe("projectless workspaces", () => {
 });
 
 describe("askThread", () => {
+  const newThreadRequest = {
+    mainAgentId: "main",
+    question: "hi",
+    mode: "ask" as const,
+    target: { kind: "new" as const },
+  };
+
+  function textAttachment(
+    options: unknown,
+    title: string,
+  ): { title?: string; text?: string } | undefined {
+    const attachments =
+      (options as { attachments?: Array<{ title?: string; text?: string }> }).attachments ?? [];
+    return attachments.find((item) => item.title === title);
+  }
+
+  it("uses English prompts, titles and attachments by default", async () => {
+    const state = resetState();
+    const result = await askThread(fakePaseo(state), settings, newThreadRequest);
+    const created = state.created[0] as {
+      config: { systemPrompt: string };
+      title: string;
+    };
+    expect(created.title).toBe("[ByTheWay] hi");
+    expect(created.config.systemPrompt).toContain('You are a Paseo "ByTheWay" side-chat session');
+    expect(created.config.systemPrompt).not.toMatch(/\p{Script=Han}/u);
+    expect(textAttachment(created, "main-session-context.md")?.text).toContain(
+      "Recent main-session context snapshot",
+    );
+    expect(registryState.threads.get(result.threadId)?.title).toBe("[ByTheWay] hi");
+  });
+
+  it("uses Chinese prompts, titles and attachments for zh locales", async () => {
+    const state = resetState();
+    await askThread(fakePaseo(state), settings, { ...newThreadRequest, locale: "zh-CN" });
+    const created = state.created[0] as {
+      config: { systemPrompt: string };
+      title: string;
+    };
+    expect(created.title).toBe("[侧聊] hi");
+    expect(created.config.systemPrompt).toContain("你是 Paseo「侧聊（ByTheWay）」会话");
+    expect(textAttachment(created, "main-session-context.md")?.text).toContain(
+      "以下为主会话的最近上下文快照",
+    );
+  });
+
+  it("localizes AI title generation to the request locale", async () => {
+    const state = resetState();
+    const result = await askThread(
+      fakePaseo(state),
+      { ...settings, aiTitles: true },
+      { ...newThreadRequest, locale: "en-US" },
+    );
+    await vi.waitFor(() => expect(state.helperRuns).toHaveLength(1));
+    expect(state.helperRuns[0]?.title).toBe("[ByTheWay·Title]");
+    expect(state.helperRuns[0]?.prompt).toContain("4-10 words");
+    expect(state.helperRuns[0]?.prompt).not.toContain("汉字");
+    await vi.waitFor(() =>
+      expect(registryState.threads.get(result.threadId)?.title).toBe("Short title"),
+    );
+  });
+
+  it("localizes rebuilt prompts and summaries", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = resetState();
+    await rebuildThread(
+      fakePaseo(state),
+      settings,
+      "t1",
+      "continue",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "en-US",
+    );
+    const created = state.created[0] as {
+      config: { systemPrompt: string };
+    };
+    expect(created.config.systemPrompt).toContain("Main session overview");
+    expect(created.config.systemPrompt).not.toMatch(/\p{Script=Han}/u);
+    expect(textAttachment(created, "main-session-context.md")?.text).toContain(
+      "Recent main-session context snapshot",
+    );
+    expect(textAttachment(created, "previous-thread-summary.md")?.text).toContain(
+      "Side-chat history summary before rebuild",
+    );
+  });
+
   it("does not advance the passive cursor when send fails", async () => {
     registryState.threads.set(
       "t1",
@@ -520,6 +624,26 @@ describe("askThread", () => {
     await flushQueuedThread(client, settings, "t1");
     expect(state.sends).toBe(2);
     expect(queued.list("t1")).toHaveLength(0);
+  });
+
+  it("preserves the request locale through the plugin queue", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = resetState();
+    state.oldStatus = "running";
+    const client = fakePaseo(state);
+    await queueThread(client, settings, "t1", "queued", undefined, undefined, "en-US");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(queued.list("t1")).toHaveLength(1);
+
+    state.oldStatus = "idle";
+    await flushQueuedThread(client, settings, "t1");
+    const sendOptions = state.lastSendOptions as {
+      attachments?: Array<{ title?: string; text?: string }>;
+    };
+    const context = sendOptions.attachments?.find(
+      (item) => item.title === "main-session-context.md",
+    );
+    expect(context?.text).toContain("Recent main-session context snapshot");
   });
 });
 

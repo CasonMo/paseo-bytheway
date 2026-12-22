@@ -35,6 +35,8 @@ describe("thread titles", () => {
   it("strips the side-chat prefix", () => {
     expect(stripThreadPrefix("[侧聊] 检查代码")).toBe("检查代码");
     expect(stripThreadPrefix("[侧聊·Build] 检查代码")).toBe("检查代码");
+    expect(stripThreadPrefix("[ByTheWay] 检查代码")).toBe("检查代码");
+    expect(stripThreadPrefix("[ByTheWay·Build] 检查代码")).toBe("检查代码");
   });
 
   it("adds suffixes only to duplicated titles", () => {

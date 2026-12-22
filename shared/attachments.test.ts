@@ -68,6 +68,15 @@ describe("threadsAsk input", () => {
     ).toBe(true);
   });
 
+  it("accepts a bounded optional prompt locale", () => {
+    expect(
+      threadsAsk.input.safeParse({ ...base, question: "hi", locale: "zh-CN" }).success,
+    ).toBe(true);
+    expect(
+      threadsAsk.input.safeParse({ ...base, question: "hi", locale: "x".repeat(36) }).success,
+    ).toBe(false);
+  });
+
   it("rejects non-scalar or oversized feature values", () => {
     expect(
       threadsAsk.input.safeParse({
