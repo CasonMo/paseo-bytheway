@@ -1,6 +1,6 @@
 {
   "name": "paseo-bytheway",
-  "version": "0.14.3",
+  "version": "0.14.4",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
@@ -43,7 +43,7 @@
     "vitest": "^4.1.6",
     "zod": "^4.4.3"
   },
-  "description": "Use /btw in any workspace, with or without a project. Choose a saved Paseo agent profile or a model. Set a default profile and send shortcut (Enter or Shift+Enter) in the side panel, adjust run settings, attach files and images, queue messages, and follow tools, subagents and approvals in real time.",
+  "description": "Use /btw in any workspace, with or without a project. Choose a saved Paseo agent profile or a model. Set a default profile and send shortcut (Enter or Shift+Enter) in the side panel, adjust run settings, attach files and images, queue messages, and follow tools, subagents and approvals in real time. Agent prompts and AI titles follow the app language.",
   "license": "MIT",
   "repository": {
     "type": "git",

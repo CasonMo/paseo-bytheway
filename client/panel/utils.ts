@@ -1,5 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { ThreadRuntimeStatus, ThreadView } from "../../shared/contracts";
+import { stripThreadTitlePrefix } from "../../shared/thread-title";
 import type { UIStrings } from "../i18n";
 
 export function openThreadTabs(threads: readonly ThreadView[]): ThreadView[] {
@@ -17,7 +18,7 @@ export function tabScrollOffset(
 
 /** Tab / 列表里展示时去掉标题前缀。 */
 export function stripThreadPrefix(title: string): string {
-  return title.replace(/^\[侧聊(·Build)?\]\s*/, "");
+  return stripThreadTitlePrefix(title);
 }
 
 /** 重名线程自动加 #1/#2 后缀，避免无法区分。 */

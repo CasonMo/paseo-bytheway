@@ -2,7 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { readAgent, timelineAgent, workspaceAgents, type AgentLookup } from "./agent-lookup";
 import { getProfile, profileUnavailable } from "./profiles";
 import { profileModel } from "../shared/profile-model";
-import { PROMPT_MARKERS } from "./prompt-markers";
+import { promptCopy } from "./prompt-markers";
+import { stripThreadTitlePrefix } from "../shared/thread-title";
 import {
   attachmentFallbackText,
   splitImages,
@@ -161,6 +162,7 @@ export interface AskInput {
   continuationOf?: string;
   clientRequestId?: string;
   echoImages?: ImageEchoData;
+  locale?: string;
 }
 
 export interface AskResult {
@@ -263,6 +265,7 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
     contextMode,
     seedFromAgentId: input.continuationOf ?? null,
     messageId: messageIdForRequest(input.clientRequestId),
+    locale: input.locale,
   });
   if (input.clientRequestId) registry.rememberRequestId(input.clientRequestId, record.id);
   return {
@@ -329,6 +332,7 @@ async function continueThread(
           cwd: main?.cwd ?? null,
           provider: main?.provider ?? null,
           model: main?.model ?? null,
+          locale: input.locale,
         }),
       ),
     );
@@ -338,7 +342,7 @@ async function continueThread(
   let syncCursorChanged = false;
   if (contextMode.passive) {
     const appendSnapshot = async (): Promise<void> => {
-      const tail = await fetchTranscriptTail(paseo, thread.mainAgentId);
+      const tail = await fetchTranscriptTail(paseo, thread.mainAgentId, 100, input.locale);
       attachments.push(
         textAttachment(
           "main-session-context.md",
@@ -347,6 +351,7 @@ async function continueThread(
             includeDigest: settings.includeActionDigest,
             budget: PASSIVE_SNAPSHOT_BUDGET,
             passive: true,
+            locale: input.locale,
           }),
         ),
       );
@@ -361,11 +366,17 @@ async function continueThread(
           paseo,
           thread.mainAgentId,
           thread.syncCursor,
+          100,
+          input.locale,
         );
         if (delta.staleCursor || delta.gap || delta.reset || delta.hasNewer) {
           await appendSnapshot();
         } else {
-          const increment = buildIncrementText(delta.units, settings.includeActionDigest);
+          const increment = buildIncrementText(
+            delta.units,
+            settings.includeActionDigest,
+            input.locale,
+          );
           if (increment) attachments.push(textAttachment("main-session-update.md", increment));
           if (delta.endCursor) {
             nextSyncCursor = delta.endCursor;
@@ -451,6 +462,7 @@ interface CreateThreadInput {
   contextMode: ContextModeInfo;
   seedFromAgentId: string | null;
   messageId: string;
+  locale?: string;
 }
 
 function composeSystemPrompt(
@@ -459,6 +471,7 @@ function composeSystemPrompt(
     mode: ThreadMode | "provider";
     toolsAvailable: boolean;
     passive: boolean;
+    locale?: string;
   },
   contextBlocks: readonly string[],
 ): string {
@@ -473,13 +486,19 @@ async function createThread(
   const threadId = registry.newThreadId();
   const promptMode = await promptModeForProviderMode(paseo, input.provider, input.modeId);
   const effectiveThreadMode = promptMode === "provider" ? input.mode : promptMode;
+  const copy = promptCopy(input.locale);
   const contextBlocks: string[] = [];
   const attachments: OutgoingAttachment[] = [];
   let syncCursor: ThreadRecord["syncCursor"] = null;
   let tail: Awaited<ReturnType<typeof fetchTranscriptTail>> | null = null;
   const needHistory = input.contextMode.passive || settings.snapshotDepth > 0;
   try {
-    tail = await fetchTranscriptTail(paseo, input.mainAgentId, needHistory ? 100 : 8);
+    tail = await fetchTranscriptTail(
+      paseo,
+      input.mainAgentId,
+      needHistory ? 100 : 8,
+      input.locale,
+    );
   } catch (error) {
     console.error("[bytheway] snapshot build failed", message(error));
   }
@@ -491,6 +510,7 @@ async function createThread(
       provider: input.main.agent.provider,
       model: input.main.agent.model ?? null,
       tail,
+      locale: input.locale,
     }),
   );
   if (tail && input.contextMode.passive) {
@@ -502,6 +522,7 @@ async function createThread(
           includeDigest: settings.includeActionDigest,
           budget: PASSIVE_SNAPSHOT_BUDGET,
           passive: true,
+          locale: input.locale,
         }),
       ),
     );
@@ -513,6 +534,7 @@ async function createThread(
         buildSnapshotText(tail, {
           messages: settings.snapshotDepth,
           includeDigest: settings.includeActionDigest,
+          locale: input.locale,
         }),
       ),
     );
@@ -529,18 +551,17 @@ async function createThread(
   // 接续线程（换模型/模式后新开）：让新线程先读取旧线程的上下文
   if (input.seedFromAgentId) {
     if (input.contextMode.toolsAvailable) {
-      contextBlocks.push(
-        `${PROMPT_MARKERS.continuationPrefix}（用户更换了模型或模式）。请先调用 MCP 工具 get_agent_activity 读取 agent ${input.seedFromAgentId} 的最近活动，了解先前对话的结论与语气，${PROMPT_MARKERS.continuationQuestion}`,
-      );
+      contextBlocks.push(copy.continuationPrompt(input.seedFromAgentId));
     } else {
       try {
-        const tail = await fetchTranscriptTail(paseo, input.seedFromAgentId, 80);
+        const tail = await fetchTranscriptTail(paseo, input.seedFromAgentId, 80, input.locale);
         contextBlocks.push(
-          `${PROMPT_MARKERS.previousThreadSummary}（接续用）：\n\n${buildSnapshotText(tail, {
+          `${copy.previousThreadSummary}${copy.continuationSummarySuffix}\n\n${buildSnapshotText(tail, {
             messages: 10,
             includeDigest: settings.includeActionDigest,
             budget: PASSIVE_SNAPSHOT_BUDGET,
             passive: true,
+            locale: input.locale,
           })}`,
         );
       } catch (error) {
@@ -554,13 +575,14 @@ async function createThread(
       mode: promptMode,
       toolsAvailable: input.contextMode.toolsAvailable,
       passive: input.contextMode.passive,
+      locale: input.locale,
     },
     input.profilePrompt ? [input.profilePrompt, ...contextBlocks] : contextBlocks,
   );
   const prompt = question;
 
   const now = Date.now();
-  const title = `[侧聊] ${truncateOneLine(question)}`;
+  const title = `${copy.titlePrefix} ${truncateOneLine(question)}`;
   const spawned = await spawnSideAgent(paseo, {
     workspaceId: input.workspaceId,
     workspaceSnapshot: input.main,
@@ -620,7 +642,7 @@ async function createThread(
   console.log(
     `[bytheway] thread ${threadId} created (agent ${spawned.agentId}, mode=${input.mode})`,
   );
-  maybeGenerateTitle(paseo, settings, record, input.main);
+  maybeGenerateTitle(paseo, settings, record, input.main, input.locale);
   return record;
 }
 
@@ -633,11 +655,13 @@ function maybeGenerateTitle(
   settings: SidekickSettings,
   record: ThreadRecord,
   workspaceSnapshot: AgentLookup,
+  locale?: string,
 ): void {
   if (!settings.aiTitles) return;
+  const copy = promptCopy(locale);
   const threadId = record.id;
   const baseTitle = record.title;
-  const question = baseTitle.replace(/^\[侧聊(·Build)?\]\s*/, "");
+  const question = stripThreadTitlePrefix(baseTitle);
 
   // 标题生成模型：follow = 线程同款；或 "provider/model"
   const requestedTitleModel = settings.titleModel.trim();
@@ -657,17 +681,16 @@ function maybeGenerateTitle(
     try {
       const helper = await workspaceAgents(paseo, record.workspaceId, workspaceSnapshot).create({
         config: { provider: titleModel ? `${titleProvider}/${titleModel}` : titleProvider },
-        title: "[侧聊·命名]",
+        title: copy.titleHelperTitle,
         labels: { sidekick: "helper" },
         background: true,
       });
       try {
-        const result = await helper.run(
-          `为下面这条侧聊问题生成一个简短标题（4~10 个汉字或等长短语，不要标点、不要引号，只输出标题本身）：\n\n${question}`,
-          { timeoutMs: 60_000 },
-        );
+        const result = await helper.run(copy.titlePrompt(question), { timeoutMs: 60_000 });
         const raw = (result.lastMessage ?? "").split("\n")[0]?.trim() ?? "";
-        const title = raw.replace(/^[“”"'「」【\s]+|[“”"'「」【\s]+$/g, "").slice(0, 30);
+        const title = raw
+          .replace(/^[“”"'「」【\s]+|[“”"'「」【\s]+$/g, "")
+          .slice(0, copy.titleMaxChars);
         const current = registry.getThread(threadId);
         if (title && current && current.title === baseTitle) {
           const nextThread = { ...current, title };
@@ -746,6 +769,7 @@ export async function rebuildThread(
   userAttachments?: UserAttachment[],
   clientRequestId?: string,
   echoImages?: ImageEchoData,
+  locale?: string,
 ): Promise<{ threadId: string; agentId: string; effectiveConfig: EffectiveAgentConfig }> {
   await registry.ensureLoaded();
   if (clientRequestId) {
@@ -761,6 +785,7 @@ export async function rebuildThread(
   }
   const thread = registry.getThread(threadId);
   if (!thread) throw bythewayError("thread-not-found", "线程不存在");
+  const copy = promptCopy(locale);
 
   const contextMode = await resolveContextMode(paseo, settings);
   let provider = thread.provider;
@@ -825,6 +850,7 @@ export async function rebuildThread(
       paseo,
       thread.mainAgentId,
       contextMode.passive || settings.snapshotDepth > 0 ? 100 : 8,
+      locale,
     );
   } catch (error) {
     console.error("[bytheway] rebuild brief failed", message(error));
@@ -837,6 +863,7 @@ export async function rebuildThread(
       provider: main?.provider ?? null,
       model: main?.model ?? null,
       tail: briefTail,
+      locale,
     }),
   );
   if (contextMode.toolsAvailable) {
@@ -847,13 +874,12 @@ export async function rebuildThread(
           buildSnapshotText(briefTail, {
             messages: settings.snapshotDepth,
             includeDigest: settings.includeActionDigest,
+            locale,
           }),
         ),
       );
     }
-    contextBlocks.push(
-      `${PROMPT_MARKERS.rebuildPrefix}。请先调用 MCP 工具 get_agent_activity 读取 agent ${oldAgentId} 的最近活动，了解该线程此前的问答与结论，继承其上下文与语气。${PROMPT_MARKERS.rebuildQuestion}`,
-    );
+    contextBlocks.push(copy.rebuildPrompt(oldAgentId));
   } else {
     if (briefTail) {
       attachments.push(
@@ -864,21 +890,23 @@ export async function rebuildThread(
             includeDigest: settings.includeActionDigest,
             budget: PASSIVE_SNAPSHOT_BUDGET,
             passive: true,
+            locale,
           }),
         ),
       );
       nextSyncCursor = briefTail.endCursor;
     }
     try {
-      const tail = await fetchTranscriptTail(paseo, oldAgentId, 80);
+      const tail = await fetchTranscriptTail(paseo, oldAgentId, 80, locale);
       attachments.push(
         textAttachment(
           "previous-thread-summary.md",
-          `${PROMPT_MARKERS.rebuiltThreadSummary}（可能不完整）：\n\n${buildSnapshotText(tail, {
-          messages: PASSIVE_SNAPSHOT_MESSAGES,
-          includeDigest: settings.includeActionDigest,
-          budget: PASSIVE_SNAPSHOT_BUDGET,
-          passive: true,
+          `${copy.rebuiltThreadSummary}${copy.rebuiltSummarySuffix}\n\n${buildSnapshotText(tail, {
+            messages: PASSIVE_SNAPSHOT_MESSAGES,
+            includeDigest: settings.includeActionDigest,
+            budget: PASSIVE_SNAPSHOT_BUDGET,
+            passive: true,
+            locale,
           })}`,
         ),
       );
@@ -892,12 +920,13 @@ export async function rebuildThread(
       mode: promptMode,
       toolsAvailable: contextMode.toolsAvailable,
       passive: contextMode.passive,
+      locale,
     },
     contextBlocks,
   );
   const seed =
     effectiveQuestion ||
-    (contextMode.toolsAvailable ? PROMPT_MARKERS.emptyRebuildSummary : PROMPT_MARKERS.emptyRebuildWait);
+    (contextMode.toolsAvailable ? copy.emptyRebuildSummary : copy.emptyRebuildWait);
 
   const images = splitImages(userAttachments ?? []);
   const messageId = messageIdForRequest(clientRequestId);
@@ -971,10 +1000,12 @@ export async function rebuildThread(
 export async function cancelThread(
   paseo: PaseoApi,
   threadId: string,
+  locale?: string,
 ): Promise<{ requested: boolean; note: string }> {
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
   if (!thread) throw bythewayError("thread-not-found", "线程不存在");
+  const copy = promptCopy(locale);
   const snapshot = await readAgent(paseo.agents.ref(thread.agentId));
   if (!snapshot || snapshot.agent.status !== "running") {
     return {
@@ -985,8 +1016,8 @@ export async function cancelThread(
   try {
     const helper = await workspaceAgents(paseo, thread.workspaceId, snapshot).create({
       config: { provider: thread.model ? `${thread.provider}/${thread.model}` : thread.provider },
-      title: "[侧聊·取消辅助]",
-      prompt: `请调用 MCP 工具 cancel_agent，参数 agentId=${thread.agentId}，中止该 agent 的当前运行。成功后回复 done；如果工具不可用请回复 tool-unavailable。`,
+      title: copy.cancelHelperTitle,
+      prompt: copy.cancelHelperPrompt(thread.agentId),
       labels: { sidekick: "helper" },
       background: true,
     });
@@ -1011,6 +1042,7 @@ export async function queueThread(
   question: string,
   attachments?: UserAttachment[],
   echoImages?: ImageEchoData,
+  locale?: string,
 ): Promise<{ id: string; position: number }> {
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
@@ -1021,7 +1053,7 @@ export async function queueThread(
       "该侧聊已停止：可「重建并继续」，或用 /btw-new 新开线程",
     );
   }
-  const item = queued.enqueue(threadId, question, attachments, echoImages);
+  const item = queued.enqueue(threadId, question, attachments, echoImages, locale);
   void flushQueuedThread(paseo, settings, threadId);
   return { id: item.id, position: queued.list(threadId).length };
 }
@@ -1051,6 +1083,7 @@ export async function flushQueuedThread(
       mode: thread.mode,
       target: { kind: "continue", threadId },
       clientRequestId: `queue:${item.id}`,
+      locale: item.locale,
     });
   } catch (error) {
     queued.requeueFront(threadId, item);
@@ -1086,6 +1119,7 @@ export async function promoteQueuedThread(
       target: { kind: "continue", threadId },
       activeTurnBehavior: "interrupt",
       clientRequestId: `queue-promote:${item.id}`,
+      locale: item.locale,
     });
     return true;
   } catch (error) {

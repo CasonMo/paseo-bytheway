@@ -545,6 +545,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                     ...(sentFeatureValues !== undefined ? { featureValues: sentFeatureValues } : {}),
                   }),
               clientRequestId,
+              locale,
             })
           : await askRpc({
               mainAgentId: agentId,
@@ -570,6 +571,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
                 !willContinue && selected && selected.state === "open" ? selected.agentId : undefined,
               ...(activeTurnBehavior ? { activeTurnBehavior } : {}),
               clientRequestId,
+              locale,
             });
       setInput("");
       pendingSendRef.current = null;
@@ -619,6 +621,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     reloadModelConfigs,
     toast,
     t,
+    locale,
   ]);
 
   const enqueueMessage = useCallback(async () => {
@@ -644,6 +647,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         question,
         ...(attachments.length > 0 ? { attachments } : {}),
         ...(echoImages ? { echoImages } : {}),
+        locale,
       });
       setInput("");
       for (const item of pendingAttachments) {
@@ -669,6 +673,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     sending,
     t,
     toast,
+    locale,
   ]);
 
   // 所有端统一：Enter 发送或 Shift+Enter 发送，⌘/Ctrl+Enter 排队，发送按钮始终可发送。
@@ -696,7 +701,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
         setStopHint(t.stopIneffective);
         return;
       }
-      const result = await cancelRpc({ threadId: selected.id });
+      const result = await cancelRpc({ threadId: selected.id, locale });
       if (!result.requested) {
         setStopHint(result.note);
         return;
@@ -722,7 +727,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     } finally {
       setStopping(false);
     }
-  }, [selected, stopping, cancelRpc, paseo, toast, refresh, t, experimentalCancel]);
+  }, [selected, stopping, cancelRpc, paseo, toast, refresh, t, experimentalCancel, locale]);
 
   const stopBackgroundWork = useCallback(async () => {
     if (!selected || stoppingBackground) return;

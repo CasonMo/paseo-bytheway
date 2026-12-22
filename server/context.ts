@@ -1,5 +1,5 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
-import { PROMPT_MARKERS } from "./prompt-markers";
+import { promptCopy } from "./prompt-markers";
 import type { ThreadMode, TimelineSyncCursor } from "../shared/types";
 import { snapshotFeatureValues } from "../shared/controls";
 
@@ -68,8 +68,17 @@ function diffStat(unifiedDiff: string | undefined): { stat: string; hunk: string
 const CHANGE_SHELL_RE =
   /(^|\s|\||;|&&)(rm|mv|cp|mkdir|touch|chmod|chown|kill|pkill|git\s+(commit|push|merge|rebase|reset|checkout|switch|add)|npm\s+(install|i|publish|uninstall)|pnpm|yarn|cargo|go\s+(build|test|run)|make|docker|kubectl|curl|wget|ssh|scp|git\s+stash)/i;
 
-function toolUnit(item: Extract<TimelineItem, { type: "tool_call" }>): TranscriptUnit {
-  const failed = item.status === "failed" ? "（失败）" : item.status === "canceled" ? "（取消）" : "";
+function toolUnit(
+  item: Extract<TimelineItem, { type: "tool_call" }>,
+  locale?: string,
+): TranscriptUnit {
+  const copy = promptCopy(locale);
+  const failed =
+    item.status === "failed"
+      ? copy.toolFailed
+      : item.status === "canceled"
+        ? copy.toolCanceled
+        : "";
   const detail = item.detail;
   let line: string;
   let tier: ToolTier = "minor";
@@ -98,7 +107,7 @@ function toolUnit(item: Extract<TimelineItem, { type: "tool_call" }>): Transcrip
       break;
     }
     case "search": {
-      line = `- [search] ${detail.query}${detail.content ? "（有结果）" : ""}${failed}`;
+      line = `- [search] ${detail.query}${detail.content ? copy.toolHasResults : ""}${failed}`;
       tier = "info";
       break;
     }
@@ -118,10 +127,11 @@ export async function fetchTranscriptTail(
   paseo: PaseoApi,
   agentId: string,
   limit = 100,
+  locale?: string,
 ): Promise<TranscriptTail> {
   const page = await paseo.agents.ref(agentId).timeline.refetch({ direction: "tail", limit });
   return {
-    units: transcriptUnits(page.entries),
+    units: transcriptUnits(page.entries, locale),
     endCursor: page.endCursor ?? null,
   };
 }
@@ -132,6 +142,7 @@ export async function fetchTranscriptAfter(
   agentId: string,
   cursor: TimelineSyncCursor,
   limit = 100,
+  locale?: string,
 ): Promise<TranscriptDelta> {
   const page = await paseo.agents.ref(agentId).timeline.refetch({
     direction: "after",
@@ -139,7 +150,7 @@ export async function fetchTranscriptAfter(
     limit,
   });
   return {
-    units: transcriptUnits(page.entries),
+    units: transcriptUnits(page.entries, locale),
     endCursor: page.endCursor ?? null,
     hasNewer: page.hasNewer,
     staleCursor: page.staleCursor,
@@ -148,7 +159,7 @@ export async function fetchTranscriptAfter(
   };
 }
 
-function transcriptUnits(entries: TimelinePage["entries"]): TranscriptUnit[] {
+function transcriptUnits(entries: TimelinePage["entries"], locale?: string): TranscriptUnit[] {
   const units: TranscriptUnit[] = [];
   for (const entry of entries) {
     const item = entry.item;
@@ -157,7 +168,7 @@ function transcriptUnits(entries: TimelinePage["entries"]): TranscriptUnit[] {
     } else if (item.type === "assistant_message") {
       units.push({ kind: "assistant", text: item.text });
     } else if (item.type === "tool_call") {
-      units.push(toolUnit(item));
+      units.push(toolUnit(item, locale));
     }
   }
   return units;
@@ -195,8 +206,15 @@ export function buildDigestLines(
 
 export function buildSnapshotText(
   tail: TranscriptTail,
-  options: { messages: number; includeDigest: boolean; budget?: number; passive?: boolean },
+  options: {
+    messages: number;
+    includeDigest: boolean;
+    budget?: number;
+    passive?: boolean;
+    locale?: string;
+  },
 ): string {
+  const copy = promptCopy(options.locale);
   const budget = options.budget ?? SNAPSHOT_BUDGET;
   const messageUnits = tail.units.filter((unit) => unit.kind !== "tool");
   const recent =
@@ -205,7 +223,7 @@ export function buildSnapshotText(
   let used = 0;
   for (let i = recent.length - 1; i >= 0; i -= 1) {
     const unit = recent[i];
-    const role = unit.kind === "user" ? "用户" : "助手";
+    const role = unit.kind === "user" ? copy.userRole : copy.assistantRole;
     const rendered = `${role}: ${truncate(unit.text, MAX_CHARS_PER_MESSAGE)}`;
     if (used + rendered.length > budget && lines.length > 0) break;
     used += rendered.length;
@@ -214,15 +232,11 @@ export function buildSnapshotText(
 
   const digestLines = options.includeDigest ? buildDigestLines(tail.units) : [];
   const parts: string[] = [
-    `${PROMPT_MARKERS.mainSnapshot}（生成于 ${new Date().toISOString()}）。${
-      options.passive
-        ? "本线程处于被动同步模式：后续主会话有新的进展时，系统会自动在消息中附上增量更新。"
-        : "如需主会话的最新进展，请调用 get_agent_activity 工具按需查询。"
-    }`,
+    copy.snapshotHeader(new Date().toISOString(), options.passive === true),
   ];
-  if (lines.length > 0) parts.push(`### 最近消息\n${lines.join("\n\n")}`);
-  if (digestLines.length > 0) parts.push(`### 最近动作\n${digestLines.join("\n")}`);
-  if (lines.length === 0 && digestLines.length === 0) parts.push("（主会话暂无可用记录，请直接根据问题回答。）");
+  if (lines.length > 0) parts.push(`${copy.recentMessagesHeading}\n${lines.join("\n\n")}`);
+  if (digestLines.length > 0) parts.push(`${copy.recentActionsHeading}\n${digestLines.join("\n")}`);
+  if (lines.length === 0 && digestLines.length === 0) parts.push(copy.snapshotEmpty);
   return parts.join("\n\n");
 }
 
@@ -230,7 +244,9 @@ export function buildSnapshotText(
 export function buildIncrementText(
   units: TranscriptUnit[],
   includeDigest: boolean,
+  locale?: string,
 ): string | null {
+  const copy = promptCopy(locale);
   const freshMessages = units.filter((unit) => unit.kind !== "tool").slice(-INCREMENT_MESSAGES);
   const digestLines = includeDigest ? buildDigestLines(units, 800) : [];
   if (freshMessages.length === 0 && digestLines.length === 0) return null;
@@ -239,15 +255,15 @@ export function buildIncrementText(
   let used = 0;
   for (let i = freshMessages.length - 1; i >= 0; i -= 1) {
     const unit = freshMessages[i];
-    const role = unit.kind === "user" ? "用户" : "助手";
+    const role = unit.kind === "user" ? copy.userRole : copy.assistantRole;
     const rendered = `${role}: ${truncate(unit.text, 1000)}`;
     if (used + rendered.length > INCREMENT_BUDGET && lines.length > 0) break;
     used += rendered.length;
     lines.unshift(rendered);
   }
-  const parts = [`${PROMPT_MARKERS.mainIncrement}（增量更新，生成于 ${new Date().toISOString()}）。`];
+  const parts = [copy.incrementHeader(new Date().toISOString())];
   if (lines.length > 0) parts.push(lines.join("\n\n"));
-  if (digestLines.length > 0) parts.push(`### 新动作\n${digestLines.join("\n")}`);
+  if (digestLines.length > 0) parts.push(`${copy.newActionsHeading}\n${digestLines.join("\n")}`);
   return parts.join("\n\n");
 }
 
@@ -259,20 +275,22 @@ export function buildSessionBrief(input: {
   provider: string | null;
   model: string | null;
   tail?: TranscriptTail | null;
+  locale?: string;
 }): string {
+  const copy = promptCopy(input.locale);
   const lines = [
-    `${PROMPT_MARKERS.mainBrief}（用于理解用户所说的“这个项目 / 这里 / 当前方案”）。`,
-    `- 主会话 agent: ${input.mainAgentId}`,
+    copy.briefHeader,
+    `${copy.mainAgentLabel} ${input.mainAgentId}`,
   ];
-  if (input.title) lines.push(`- 主会话标题: ${truncate(input.title, 200)}`);
-  if (input.cwd) lines.push(`- 工作目录: ${input.cwd}`);
+  if (input.title) lines.push(`${copy.mainTitleLabel} ${truncate(input.title, 200)}`);
+  if (input.cwd) lines.push(`${copy.workingDirectoryLabel} ${input.cwd}`);
   if (input.provider || input.model) {
     lines.push(`- Provider/Model: ${[input.provider, input.model].filter(Boolean).join("/")}`);
   }
   const lastUser = [...(input.tail?.units ?? [])]
     .reverse()
     .find((unit) => unit.kind === "user");
-  if (lastUser) lines.push(`- 最近用户消息: ${truncate(lastUser.text, 600)}`);
+  if (lastUser) lines.push(`${copy.latestUserMessageLabel} ${truncate(lastUser.text, 600)}`);
   return lines.join("\n");
 }
 
@@ -285,27 +303,20 @@ export interface SystemPromptOptions {
   mode: ThreadMode | "provider";
   toolsAvailable: boolean;
   passive: boolean;
+  locale?: string;
 }
 
 export function buildSystemPrompt(options: SystemPromptOptions): string {
-  const { mainAgentId, mode, toolsAvailable, passive } = options;
-  const contextLine = toolsAvailable
-    ? `Source agent id: ${mainAgentId}\n每次收到用户消息，先读 systemPrompt 中的主会话概览，再调用 MCP 工具 get_agent_activity（agent id: ${mainAgentId}）读取该主会话的最新消息与活动，再结合当前侧聊历史回答；需要状态时用 get_agent_status。用户说“这个项目 / 这里 / 当前方案”时，优先依据主会话概览、上下文附件和 get_agent_activity，不要根据 cwd 猜测。如果工具不可用或调用失败，明确说明并使用已有上下文回答，不要编造。`
-    : passive
-      ? `Source agent id: ${mainAgentId}\n主会话概览在本 system prompt 中；首轮与后续主会话快照由系统以附件形式同步给你（被动同步模式），最近进展以附件为准。`
-      : `Source agent id: ${mainAgentId}\n主会话概览在本 system prompt 中；回答时如缺少主会话信息，请明确说明而不猜测。`;
+  const { mainAgentId, mode, toolsAvailable, passive, locale } = options;
+  const copy = promptCopy(locale);
+  const contextLine = copy.systemContext(mainAgentId, toolsAvailable, passive);
   const modeLine =
     mode === "ask"
-      ? "你处于只读建议模式：不要修改文件、不要执行有副作用的命令；可以读取文件与搜索，用于给出准确的回答。"
+      ? copy.systemModeAsk
       : mode === "provider"
-        ? "遵循当前 Paseo provider mode 的权限约束；不要尝试绕过该模式的限制。"
-        : "你可以执行任务所需的操作；保持改动最小、聚焦，不做无关重构。";
-  return [
-    "你是 Paseo「侧聊（ByTheWay）」会话：用户在自己的主会话之外向你提出旁路问题或小任务；你的回答只展示给用户，不会自动写入主会话。",
-    contextLine,
-    modeLine,
-    "回答保持聚焦、简洁、结构清晰，使用与用户问题相同的语言。",
-  ].join("\n");
+        ? copy.systemModeProvider
+        : copy.systemModeWork;
+  return [copy.systemIntro, contextLine, modeLine, copy.systemClosing].join("\n");
 }
 
 /* ------------------------------------------------------------------ */

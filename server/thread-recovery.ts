@@ -1,6 +1,7 @@
 import type { ThreadRuntimeStatus } from "../shared/contracts";
 import { agentFeatureValues, sameFeatureValues } from "../shared/controls";
 import type { ThreadRecord } from "../shared/types";
+import { THREAD_TITLE_PREFIX } from "../shared/thread-title";
 import * as registry from "./registry";
 import {
   clearThreadMetadata,
@@ -113,7 +114,8 @@ export async function recoverThreadsFromAgents(paseo: PaseoApi): Promise<void> {
     }
 
     for (const { agent, threadId, mainAgentId } of candidates.values()) {
-      const title = metadataString(agent, META_TITLE) ?? agent.title ?? `[侧聊] ${agent.id}`;
+      const title =
+        metadataString(agent, META_TITLE) ?? agent.title ?? `${THREAD_TITLE_PREFIX.en} ${agent.id}`;
       const record: ThreadRecord = {
         id: threadId,
         mainAgentId,

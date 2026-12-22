@@ -11,7 +11,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 - **实时线程目录**：订阅 Paseo 的 agent_update 实时刷新线程状态；列表元数据每 60 秒兜底刷新，服务端用 `agents.list` 批量查询，对列表中缺失的会话单独核对状态；续聊发送后直接依赖 agent_update 增量更新，不再等待额外的全量列表刷新；workspace badge 用共享客户端订阅，不再轮询 `threadsSummary`；线程菜单支持置顶/取消置顶，置顶项始终排在最前。
 - **线程化**：支持未关联项目的工作区，侧聊与主会话共用工作区。`/btw` 续聊、`/btw-new` 新开；新线程默认继承主会话原有 Mode/思考/Features；`/fork` 克隆当前会话。
 - **Subagent 管理**：当前侧聊 agent 派生的 Paseo 子 agent 与 provider 原生 subagent 统一显示在输入框上方的浮动胶囊里；没有 subagent 时整块隐藏，有运行中的 subagent 时显示实时数量。点开可查看状态、打开详情、分离或归档 Paseo 子 agent，并可批量归档已完成项；provider 原生 subagent 仅支持查看。
-- **上下文**：systemPrompt 始终写入主会话概览（标题、目录、最近用户消息）与 source agent id，并要求每条用户消息优先调用 `get_agent_activity` 读取最新进展；首轮历史快照作为可见的 `main-session-context.md` 附件发送。工具不可用时降级为被动增量同步：按 timeline 的 `{epoch, seq}` 游标只补主会话新增内容，发送成功后才推进游标。
+- **上下文**：systemPrompt 始终写入主会话概览（标题、目录、最近用户消息）与 source agent id，并要求每条用户消息优先调用 `get_agent_activity` 读取最新进展；首轮历史快照作为可见的 `main-session-context.md` 附件发送。工具不可用时降级为被动增量同步：按 timeline 的 `{epoch, seq}` 游标只补主会话新增内容，发送成功后才推进游标。发送给侧聊 agent 的 systemPrompt、上下文快照/增量、接续/重建说明、取消辅助提示与 AI 标题提示跟随 Paseo App 语言：`zh` 使用中文，其余语言回退英文；新线程标题前缀相应为 `[侧聊]` 或 `[ByTheWay]`（展示时自动剥离）。
 - **图片/文件附件**：输入框回形针按钮选择图片或文件，桌面端也可直接从剪贴板粘贴图片/文件；图片走 Paseo 原生图片通道直达模型，并由插件 timeline 缩略图回显；其它文件落盘到插件数据目录后以路径引用（侧聊 agent 用文件工具读取）。最多 8 个、单文件 ≤ 10MB、合计 ≤ 20MB；可以不输文字只发附件。选择/粘贴目前仅桌面（web）端支持，移动端照常发文本。
 - **转录零落盘**：Paseo agent 转录是唯一数据源；插件只持久化线程注册表、模型配置记忆与非图片附件副本（按 线程/消息 分组于 `~/.paseo/plugin-data/paseo-bytheway/uploads/`），不复制问答正文；删除线程时清理其附件，未知线程的遗留目录 14 天后自动清扫。
 - **权限处理**：跟随主会话时，新线程继承主会话的 Mode、思考档与 provider features（如 opencode `auto_accept`），权限默认与主会话一致；插件权限策略与超时仍在 server 端生效，审批 UI 由 AgentChat 在会话内展示。
@@ -26,7 +26,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 - **模型配置记忆**：默认开启。Profile 线程独立于模型配置记忆。按 `provider/model` 记住用户实际使用过的 Mode、思考档和 Features；下次选到同一模型自动恢复，不同模型互不影响。可在设置中关闭。以「发送/重建成功后实际生效的值」为准，选择「跟随主会话」不会套用模型记忆。
 - **Provider 原生控制**：不再用 Chat/Build 归组，而是动态读取 Paseo 的 modes、thinkingOptions 和 features。Codex、Claude、OpenCode、Pi、Qoder 等 provider 返回什么，侧聊就显示什么；没有对应能力的 provider 自动隐藏控件。宽度够时控件平铺在输入框内底排，宽度不够时只保留模型和发送，点模型打开“模型与运行设置”弹层。
 - **思考模式**：输入区「思考」按钮默认跟随主会话；同模型时继承主会话当前思考档，换模型时使用目标模型默认档。已有线程原地切换，subagent ID 不变。
-- **体验**：AI 线程标题（可配置标题模型）、手动重命名、线程标签 ✕ 一键关闭归档、线程列表一键复制 Agent ID、状态圆点、Tab 线程切换、AgentChat 自带贴底滚动、右上角「提 Issue / 提功能」、界面跟随 Paseo App 语言（简体中文、英语、日语、韩语）、更新横幅；发送快捷键可在设置中选择 `Enter` 或 `Shift+Enter`，所有端统一，发送按钮始终可发送。
+- **体验**：AI 线程标题（可配置标题模型，提示词跟随 App 语言）、手动重命名、线程标签 ✕ 一键关闭归档、线程列表一键复制 Agent ID、状态圆点、Tab 线程切换、AgentChat 自带贴底滚动、右上角「提 Issue / 提功能」、界面跟随 Paseo App 语言（简体中文、英语、日语、韩语）、更新横幅；发送快捷键可在设置中选择 `Enter` 或 `Shift+Enter`，所有端统一，发送按钮始终可发送。
 - **侧聊设置**：点击齿轮或「更多操作 → 设置」直接在面板内调整配置，关闭后返回原草稿；可配置所有端统一的发送快捷键（`Enter` / `Shift+Enter`）。读取失败或等待超过 8 秒时可点「重试」。
 - **响应式 UI**：顶栏为每个打开的侧聊保留一个标签，高亮当前会话。点击标签切换会话，标签过多时可横向滑动。加号始终可见，窄屏下打开标签页、会话列表、Issue 和设置收进“…”菜单；图标按钮支持 hover tooltip。
 
@@ -47,7 +47,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 ```bash
 npm install
 npm run typecheck   # TypeScript
-npm test            # vitest（四种语言的文案与占位符 / Profile 选择与隔离 / 设置 / 上下文游标 / 附件 / 线程生命周期）
+npm test            # vitest（文案与提示词本地化 / Profile 选择与隔离 / 设置 / 上下文游标 / 附件 / 线程生命周期）
 npm run smoke       # 端到端：直连本地 daemon（优先使用本机凭据，默认本机端点也支持环境中的 PASEO_PASSWORD）
 npm run busy-behavior-check  # 运行中发送：busy→queue 当前轮结束后发送（需本地 daemon）
 npm run thinking-switch-check # 校验同一 subagent 的思考档真实切换（需本地 daemon）

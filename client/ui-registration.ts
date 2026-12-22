@@ -194,6 +194,7 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
               mode: "ask",
               target: kind === "new" ? { kind: "new" } : { kind: "continue" },
               clientRequestId: newRequestId(),
+              locale: context.i18n.locale,
             });
             requestThreadFocus({ mainAgentId: agent.id, threadId: result.threadId });
           } catch (error) {
