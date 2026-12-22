@@ -1,6 +1,10 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
+const sendShortcutSchema = z.enum(["enter", "shift-enter"]);
+export type SendShortcut = z.infer<typeof sendShortcutSchema>;
+export const DEFAULT_SEND_SHORTCUT: SendShortcut = "shift-enter";
+
 export const sidekickSettings = defineSettings({
   id: "bytheway-settings",
   scope: "host",
@@ -22,7 +26,7 @@ export const sidekickSettings = defineSettings({
     aiTitles: z.boolean().default(true),
     titleModel: z.string().max(200).default("follow"),
     busySendBehavior: z.enum(["queue", "interrupt"]).default("interrupt"),
-    sendShortcut: z.enum(["enter", "shift-enter"]).default("shift-enter"),
+    sendShortcut: sendShortcutSchema.default(DEFAULT_SEND_SHORTCUT),
     notifyOnFinish: z.boolean().default(true),
     notifyOnPermission: z.boolean().default(true),
 
@@ -68,7 +72,7 @@ export const sidekickSettings = defineSettings({
         next = rest;
       }
       if (fromVersion < 10 && next.sendShortcut === undefined) {
-        next = { ...next, sendShortcut: "shift-enter" };
+        next = { ...next, sendShortcut: DEFAULT_SEND_SHORTCUT };
       }
       return next;
     }

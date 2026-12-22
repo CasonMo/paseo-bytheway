@@ -17,7 +17,7 @@ import {
   type ThreadView,
 } from "../shared/contracts";
 import { PLUGIN_VERSION } from "../shared/meta";
-import { sidekickSettings } from "../shared/settings";
+import { DEFAULT_SEND_SHORTCUT, sidekickSettings } from "../shared/settings";
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_COUNT,
@@ -38,7 +38,7 @@ import { localizeServerMessage, useLocale, useT } from "./i18n";
 import { messageOf } from "./errors";
 import { resolveKeyboardStyles } from "./keyboard-inset";
 import { useKeyboardInset } from "./use-keyboard-inset";
-import { resolveComposerEnterAction } from "./composer-keys";
+import { resolveComposerEnterAction, type ComposerKeyInput } from "./composer-keys";
 import { SidekickSettingsScreen } from "./settings-screen";
 import { SubagentPill } from "./subagents/SubagentPill";
 import type { SubagentRow } from "./subagents/model";
@@ -121,7 +121,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
   const rememberModelConfig =
     settingsState.status === "ready" ? settingsState.values.rememberModelConfig : true;
   const sendShortcut =
-    settingsState.status === "ready" ? settingsState.values.sendShortcut : "shift-enter";
+    settingsState.status === "ready" ? settingsState.values.sendShortcut : DEFAULT_SEND_SHORTCUT;
   const locale = useLocale();
   const t = useT();
   const [input, setInput] = useState("");
@@ -673,12 +673,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
 
   // 所有端统一：Enter 发送或 Shift+Enter 发送，⌘/Ctrl+Enter 排队，发送按钮始终可发送。
   const onComposerKeyPress = useCallback(
-    (event: { nativeEvent: { key: string }; preventDefault?: () => void }) => {
-      const native = event.nativeEvent as typeof event.nativeEvent &
-        Parameters<typeof resolveComposerEnterAction>[0];
-      const action = resolveComposerEnterAction(native, {
-        sendShortcut,
-      });
+    (event: { nativeEvent: ComposerKeyInput; preventDefault?: () => void }) => {
+      const action = resolveComposerEnterAction(event.nativeEvent, sendShortcut);
       if (action === "none") return;
       event.preventDefault?.();
       if (action === "queue") {

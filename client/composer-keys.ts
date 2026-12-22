@@ -1,6 +1,5 @@
-import type { SidekickSettings } from "../shared/settings";
+import type { SendShortcut } from "../shared/settings";
 
-export type SendShortcut = SidekickSettings["sendShortcut"];
 export type ComposerEnterAction = "none" | "send" | "queue";
 
 export interface ComposerKeyInput {
@@ -13,13 +12,9 @@ export interface ComposerKeyInput {
   getModifierState?: (key: string) => boolean;
 }
 
-export interface ComposerKeyContext {
-  sendShortcut: SendShortcut;
-}
-
 export function resolveComposerEnterAction(
   event: ComposerKeyInput,
-  context: ComposerKeyContext,
+  sendShortcut: SendShortcut,
 ): ComposerEnterAction {
   if (event.isComposing || event.keyCode === 229) return "none";
   if (event.key !== "Enter") return "none";
@@ -31,12 +26,9 @@ export function resolveComposerEnterAction(
     event.getModifierState?.("Meta") === true ||
     event.getModifierState?.("Control") === true;
 
-  if (context.sendShortcut === "enter") {
-    if (shiftKey) return "none";
-    return queueShortcut ? "queue" : "send";
-  }
+  if (queueShortcut) return "queue";
 
-  // Shift+Enter sends: Enter inserts a newline, Shift+Enter sends.
-  if (shiftKey) return "send";
-  return queueShortcut ? "queue" : "none";
+  if (sendShortcut === "enter") return shiftKey ? "none" : "send";
+  if (sendShortcut === "shift-enter") return shiftKey ? "send" : "none";
+  return "none";
 }
