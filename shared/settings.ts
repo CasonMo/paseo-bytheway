@@ -1,10 +1,14 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
+const sendShortcutSchema = z.enum(["enter", "shift-enter"]);
+export type SendShortcut = z.infer<typeof sendShortcutSchema>;
+export const DEFAULT_SEND_SHORTCUT: SendShortcut = "shift-enter";
+
 export const sidekickSettings = defineSettings({
   id: "bytheway-settings",
   scope: "host",
-  version: 9,
+  version: 10,
   schema: z.object({
     defaultProfileId: z.string().trim().max(200).default(""),
     // 新线程默认模型；Mode/Thinking/Features 跟随主会话或 provider 默认。
@@ -22,6 +26,7 @@ export const sidekickSettings = defineSettings({
     aiTitles: z.boolean().default(true),
     titleModel: z.string().max(200).default("follow"),
     busySendBehavior: z.enum(["queue", "interrupt"]).default("interrupt"),
+    sendShortcut: sendShortcutSchema.default(DEFAULT_SEND_SHORTCUT),
     notifyOnFinish: z.boolean().default(true),
     notifyOnPermission: z.boolean().default(true),
 
@@ -65,6 +70,9 @@ export const sidekickSettings = defineSettings({
           ...rest
         } = next;
         next = rest;
+      }
+      if (fromVersion < 10 && next.sendShortcut === undefined) {
+        next = { ...next, sendShortcut: DEFAULT_SEND_SHORTCUT };
       }
       return next;
     }

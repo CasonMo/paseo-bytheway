@@ -84,8 +84,9 @@ The panel, command descriptions and settings follow the Paseo app language. Engl
   snapshot is a visible `main-session-context.md` attachment in the AgentChat transcript;
 - The top-right Issue action opens this repository's GitHub issue form in your system
   browser only when you click it; icon-only controls show hover tooltips on desktop;
-- On desktop, Enter sends (interrupting while running), Shift+Enter inserts a newline,
-  and ⌘/Ctrl+Enter queues;
+- The send shortcut setting applies to every client: choose **Shift+Enter** (default;
+  Enter inserts a newline and Shift+Enter sends) or **Enter** (Enter sends and Shift+Enter
+  inserts a newline). The Send button always sends and ⌘/Ctrl+Enter queues;
 - **Attachments**: the paperclip button picks images or files, and on desktop you can also
   paste images/files straight from the clipboard. Images travel through Paseo's native image
   channel to the model; other files are stored under the plugin data directory and referenced
@@ -95,8 +96,8 @@ The panel, command descriptions and settings follow the Paseo app language. Engl
   file attachments keep the host transcript behavior.
   Picking/pasting attachments is desktop (web) only for now;
 - While a side chat is answering, the composer shows only Stop (when idle it shows only
-  Send); Enter interrupts and sends, ⌘/Ctrl+Enter queues, and the composer shows the
-  live queued-message count;
+  Send); the configured send shortcut sends, ⌘/Ctrl+Enter queues, and the composer shows
+  the live queued-message count;
 - Assistant text uses the host Markdown renderer, falling back to plain streamed text when the host renderer is unavailable; the UI language follows the Paseo app language;
 - Open side threads are rendered by Paseo's own `AgentChat`, so Gen-UI blocks, host tool
   cards, diffs, approvals and attachments match the agent tab. The plugin keeps its own
@@ -127,8 +128,9 @@ You can also open **Settings → Plugins → ByTheWay** in Paseo.
 - First-turn snapshot depth, action digest, context fallback
 - Attach side agents to the main session as children
 - AI thread titles and the title-generation model
-- Send while running default for non-composer paths: interrupt (default) / queue; the
-  composer uses Enter to interrupt, ⌘/Ctrl+Enter to queue, and Shift+Enter for newlines
+- Send shortcut for all clients: Shift+Enter (default; Enter inserts a newline) or Enter
+  (Shift+Enter inserts a newline). The Send button always sends and ⌘/Ctrl+Enter queues
+- Send while running default for non-composer paths: interrupt (default) / queue
 - Finish/failure notifications and permission-wait notifications
 - Permission policy (follow the main session / ask + auto-deny timeout / auto-allow read-only / deny all)
 - Total concurrency limit and the experimental cancel switch

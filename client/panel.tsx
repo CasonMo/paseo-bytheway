@@ -17,7 +17,7 @@ import {
   type ThreadView,
 } from "../shared/contracts";
 import { PLUGIN_VERSION } from "../shared/meta";
-import { sidekickSettings } from "../shared/settings";
+import { DEFAULT_SEND_SHORTCUT, sidekickSettings } from "../shared/settings";
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_COUNT,
@@ -38,6 +38,7 @@ import { localizeServerMessage, useLocale, useT } from "./i18n";
 import { messageOf } from "./errors";
 import { resolveKeyboardStyles } from "./keyboard-inset";
 import { useKeyboardInset } from "./use-keyboard-inset";
+import { resolveComposerEnterAction, type ComposerKeyInput } from "./composer-keys";
 import { SidekickSettingsScreen } from "./settings-screen";
 import { SubagentPill } from "./subagents/SubagentPill";
 import type { SubagentRow } from "./subagents/model";
@@ -119,6 +120,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     settingsState.status === "ready" ? settingsState.values.experimentalCancel : true;
   const rememberModelConfig =
     settingsState.status === "ready" ? settingsState.values.rememberModelConfig : true;
+  const sendShortcut =
+    settingsState.status === "ready" ? settingsState.values.sendShortcut : DEFAULT_SEND_SHORTCUT;
   const locale = useLocale();
   const t = useT();
   const [input, setInput] = useState("");
@@ -668,34 +671,20 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     toast,
   ]);
 
-  // Enter 发送（运行中打断），Shift+Enter 换行，⌘/Ctrl+Enter 排队。
+  // 所有端统一：Enter 发送或 Shift+Enter 发送，⌘/Ctrl+Enter 排队，发送按钮始终可发送。
   const onComposerKeyPress = useCallback(
-    (event: { nativeEvent: { key: string }; preventDefault?: () => void }) => {
-      const native = event.nativeEvent as typeof event.nativeEvent & {
-        shiftKey?: boolean;
-        metaKey?: boolean;
-        ctrlKey?: boolean;
-        getModifierState?: (key: string) => boolean;
-        isComposing?: boolean;
-        keyCode?: number;
-      };
-      if (native.isComposing || native.keyCode === 229) return;
-      if (native.key !== "Enter") return;
-      if (native.shiftKey) return;
+    (event: { nativeEvent: ComposerKeyInput; preventDefault?: () => void }) => {
+      const action = resolveComposerEnterAction(event.nativeEvent, sendShortcut);
+      if (action === "none") return;
       event.preventDefault?.();
-      const queueShortcut =
-        native.metaKey === true ||
-        native.ctrlKey === true ||
-        native.getModifierState?.("Meta") === true ||
-        native.getModifierState?.("Control") === true;
-      if (queueShortcut) {
+      if (action === "queue") {
         // Let the server decide from the real agent status; client `running` can lag.
         void enqueueMessage();
         return;
       }
       void send("interrupt");
     },
-    [enqueueMessage, send],
+    [enqueueMessage, send, sendShortcut],
   );
 
   const stop = useCallback(async () => {

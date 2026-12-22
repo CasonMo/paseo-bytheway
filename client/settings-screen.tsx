@@ -236,6 +236,18 @@ export function SidekickSettingsScreen({ theme, layout }: Pick<PluginSurfaceProp
           onChangeText={(text) => saveText("titleModel", text)}
         />
         <SettingsSelect
+          label={t("set.sendShortcut")}
+          hint={t("set.sendShortcutHint")}
+          value={values.sendShortcut}
+          options={[
+            { label: t("set.sendShortcutShiftEnter"), value: "shift-enter" },
+            { label: t("set.sendShortcutEnter"), value: "enter" },
+          ]}
+          onValueChange={(value) =>
+            save({ sendShortcut: value as SidekickSettings["sendShortcut"] })
+          }
+        />
+        <SettingsSelect
           label={t("set.busySend")}
           hint={t("set.busySendHint")}
           value={values.busySendBehavior}
