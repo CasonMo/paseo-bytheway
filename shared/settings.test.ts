@@ -44,12 +44,12 @@ describe("sidekick settings", () => {
     expect(migrated).toMatchObject({ defaultModel: "follow" });
   });
 
-  it("defaults mobile Enter to newline when migrating v9 settings", () => {
+  it("defaults the send shortcut to Shift+Enter when migrating v9 settings", () => {
     const migrated = sidekickSettings.migrate?.({ defaultModel: "follow" }, 9);
-    expect(migrated).toMatchObject({ mobileEnterBehavior: "newline" });
-    expect(sidekickSettings.schema.parse({}).mobileEnterBehavior).toBe("newline");
+    expect(migrated).toMatchObject({ sendShortcut: "shift-enter" });
+    expect(sidekickSettings.schema.parse({}).sendShortcut).toBe("shift-enter");
     expect(
-      sidekickSettings.schema.safeParse({ mobileEnterBehavior: "queue" }).success,
+      sidekickSettings.schema.safeParse({ sendShortcut: "mod-enter" }).success,
     ).toBe(false);
   });
 

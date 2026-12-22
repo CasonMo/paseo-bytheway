@@ -22,7 +22,7 @@ export const sidekickSettings = defineSettings({
     aiTitles: z.boolean().default(true),
     titleModel: z.string().max(200).default("follow"),
     busySendBehavior: z.enum(["queue", "interrupt"]).default("interrupt"),
-    mobileEnterBehavior: z.enum(["newline", "send"]).default("newline"),
+    sendShortcut: z.enum(["enter", "shift-enter"]).default("shift-enter"),
     notifyOnFinish: z.boolean().default(true),
     notifyOnPermission: z.boolean().default(true),
 
@@ -67,8 +67,8 @@ export const sidekickSettings = defineSettings({
         } = next;
         next = rest;
       }
-      if (fromVersion < 10 && next.mobileEnterBehavior === undefined) {
-        next = { ...next, mobileEnterBehavior: "newline" };
+      if (fromVersion < 10 && next.sendShortcut === undefined) {
+        next = { ...next, sendShortcut: "shift-enter" };
       }
       return next;
     }

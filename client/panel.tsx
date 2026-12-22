@@ -120,8 +120,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     settingsState.status === "ready" ? settingsState.values.experimentalCancel : true;
   const rememberModelConfig =
     settingsState.status === "ready" ? settingsState.values.rememberModelConfig : true;
-  const mobileEnterBehavior =
-    settingsState.status === "ready" ? settingsState.values.mobileEnterBehavior : "newline";
+  const sendShortcut =
+    settingsState.status === "ready" ? settingsState.values.sendShortcut : "shift-enter";
   const locale = useLocale();
   const t = useT();
   const [input, setInput] = useState("");
@@ -671,16 +671,13 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     toast,
   ]);
 
-  // 桌面：Enter 发送（运行中打断），Shift+Enter 换行，⌘/Ctrl+Enter 排队。
-  // 移动端：默认 Enter 换行，发送按钮提交；可在设置中改为 Enter 发送。
+  // 所有端统一：Enter 发送或 Shift+Enter 发送，⌘/Ctrl+Enter 排队，发送按钮始终可发送。
   const onComposerKeyPress = useCallback(
     (event: { nativeEvent: { key: string }; preventDefault?: () => void }) => {
       const native = event.nativeEvent as typeof event.nativeEvent &
         Parameters<typeof resolveComposerEnterAction>[0];
       const action = resolveComposerEnterAction(native, {
-        platform: layout.platform,
-        compact,
-        mobileEnterBehavior,
+        sendShortcut,
       });
       if (action === "none") return;
       event.preventDefault?.();
@@ -691,7 +688,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       }
       void send("interrupt");
     },
-    [compact, enqueueMessage, layout.platform, mobileEnterBehavior, send],
+    [enqueueMessage, send, sendShortcut],
   );
 
   const stop = useCallback(async () => {

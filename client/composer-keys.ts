@@ -1,6 +1,6 @@
 import type { SidekickSettings } from "../shared/settings";
 
-export type MobileEnterBehavior = SidekickSettings["mobileEnterBehavior"];
+export type SendShortcut = SidekickSettings["sendShortcut"];
 export type ComposerEnterAction = "none" | "send" | "queue";
 
 export interface ComposerKeyInput {
@@ -14,14 +14,7 @@ export interface ComposerKeyInput {
 }
 
 export interface ComposerKeyContext {
-  platform: string;
-  compact: boolean;
-  mobileEnterBehavior: MobileEnterBehavior;
-}
-
-/** 原生客户端和窄屏/触控 Web 按移动端规则处理 Enter，桌面 Web 保持原有快捷键。 */
-export function isMobileComposer(platform: string, compact: boolean): boolean {
-  return platform !== "web" || compact;
+  sendShortcut: SendShortcut;
 }
 
 export function resolveComposerEnterAction(
@@ -38,18 +31,12 @@ export function resolveComposerEnterAction(
     event.getModifierState?.("Meta") === true ||
     event.getModifierState?.("Control") === true;
 
-  // 桌面 Web：Enter 发送，Shift+Enter 换行，⌘/Ctrl+Enter 排队（与 Paseo 主输入框一致）。
-  if (!isMobileComposer(context.platform, context.compact)) {
+  if (context.sendShortcut === "enter") {
     if (shiftKey) return "none";
     return queueShortcut ? "queue" : "send";
   }
 
-  if (context.mobileEnterBehavior === "newline") {
-    if (shiftKey && !queueShortcut) return "send";
-    if (shiftKey) return "none";
-    return queueShortcut ? "queue" : "none";
-  }
-
-  if (shiftKey) return "none";
-  return queueShortcut ? "queue" : "send";
+  // Shift+Enter sends: Enter inserts a newline, Shift+Enter sends.
+  if (shiftKey) return "send";
+  return queueShortcut ? "queue" : "none";
 }
