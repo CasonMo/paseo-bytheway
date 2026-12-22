@@ -44,6 +44,15 @@ describe("sidekick settings", () => {
     expect(migrated).toMatchObject({ defaultModel: "follow" });
   });
 
+  it("defaults mobile Enter to newline when migrating v9 settings", () => {
+    const migrated = sidekickSettings.migrate?.({ defaultModel: "follow" }, 9);
+    expect(migrated).toMatchObject({ mobileEnterBehavior: "newline" });
+    expect(sidekickSettings.schema.parse({}).mobileEnterBehavior).toBe("newline");
+    expect(
+      sidekickSettings.schema.safeParse({ mobileEnterBehavior: "queue" }).success,
+    ).toBe(false);
+  });
+
   it("clamps model override strings", () => {
     expect(
       sidekickSettings.schema.safeParse({ defaultModel: "x".repeat(201) }).success,

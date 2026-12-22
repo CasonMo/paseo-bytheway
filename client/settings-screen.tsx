@@ -247,6 +247,20 @@ export function SidekickSettingsScreen({ theme, layout }: Pick<PluginSurfaceProp
             save({ busySendBehavior: value as SidekickSettings["busySendBehavior"] })
           }
         />
+        <SettingsSelect
+          label={t("set.mobileEnter")}
+          hint={t("set.mobileEnterHint")}
+          value={values.mobileEnterBehavior}
+          options={[
+            { label: t("set.mobileEnterNewline"), value: "newline" },
+            { label: t("set.mobileEnterSend"), value: "send" },
+          ]}
+          onValueChange={(value) =>
+            save({
+              mobileEnterBehavior: value as SidekickSettings["mobileEnterBehavior"],
+            })
+          }
+        />
       </SettingsSection>
 
       <SettingsSection title={t("set.notifications")}>

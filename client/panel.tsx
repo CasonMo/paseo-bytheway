@@ -38,6 +38,7 @@ import { localizeServerMessage, useLocale, useT } from "./i18n";
 import { messageOf } from "./errors";
 import { resolveKeyboardStyles } from "./keyboard-inset";
 import { useKeyboardInset } from "./use-keyboard-inset";
+import { resolveComposerEnterAction } from "./composer-keys";
 import { SidekickSettingsScreen } from "./settings-screen";
 import { SubagentPill } from "./subagents/SubagentPill";
 import type { SubagentRow } from "./subagents/model";
@@ -119,6 +120,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     settingsState.status === "ready" ? settingsState.values.experimentalCancel : true;
   const rememberModelConfig =
     settingsState.status === "ready" ? settingsState.values.rememberModelConfig : true;
+  const mobileEnterBehavior =
+    settingsState.status === "ready" ? settingsState.values.mobileEnterBehavior : "newline";
   const locale = useLocale();
   const t = useT();
   const [input, setInput] = useState("");
@@ -668,34 +671,27 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     toast,
   ]);
 
-  // Enter 发送（运行中打断），Shift+Enter 换行，⌘/Ctrl+Enter 排队。
+  // 桌面：Enter 发送（运行中打断），Shift+Enter 换行，⌘/Ctrl+Enter 排队。
+  // 移动端：默认 Enter 换行，发送按钮提交；可在设置中改为 Enter 发送。
   const onComposerKeyPress = useCallback(
     (event: { nativeEvent: { key: string }; preventDefault?: () => void }) => {
-      const native = event.nativeEvent as typeof event.nativeEvent & {
-        shiftKey?: boolean;
-        metaKey?: boolean;
-        ctrlKey?: boolean;
-        getModifierState?: (key: string) => boolean;
-        isComposing?: boolean;
-        keyCode?: number;
-      };
-      if (native.isComposing || native.keyCode === 229) return;
-      if (native.key !== "Enter") return;
-      if (native.shiftKey) return;
+      const native = event.nativeEvent as typeof event.nativeEvent &
+        Parameters<typeof resolveComposerEnterAction>[0];
+      const action = resolveComposerEnterAction(native, {
+        platform: layout.platform,
+        compact,
+        mobileEnterBehavior,
+      });
+      if (action === "none") return;
       event.preventDefault?.();
-      const queueShortcut =
-        native.metaKey === true ||
-        native.ctrlKey === true ||
-        native.getModifierState?.("Meta") === true ||
-        native.getModifierState?.("Control") === true;
-      if (queueShortcut) {
+      if (action === "queue") {
         // Let the server decide from the real agent status; client `running` can lag.
         void enqueueMessage();
         return;
       }
       void send("interrupt");
     },
-    [enqueueMessage, send],
+    [compact, enqueueMessage, layout.platform, mobileEnterBehavior, send],
   );
 
   const stop = useCallback(async () => {

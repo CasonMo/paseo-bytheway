@@ -86,6 +86,9 @@ The panel, command descriptions and settings follow the Paseo app language. Engl
   browser only when you click it; icon-only controls show hover tooltips on desktop;
 - On desktop, Enter sends (interrupting while running), Shift+Enter inserts a newline,
   and ⌘/Ctrl+Enter queues;
+- On mobile and compact touch screens, Enter inserts a newline by default and the Send
+  button submits; the Mobile Enter key setting can switch Enter to send. Shift+Enter sends
+  on keyboards that report Shift. Desktop shortcuts stay unchanged;
 - **Attachments**: the paperclip button picks images or files, and on desktop you can also
   paste images/files straight from the clipboard. Images travel through Paseo's native image
   channel to the model; other files are stored under the plugin data directory and referenced
@@ -95,8 +98,8 @@ The panel, command descriptions and settings follow the Paseo app language. Engl
   file attachments keep the host transcript behavior.
   Picking/pasting attachments is desktop (web) only for now;
 - While a side chat is answering, the composer shows only Stop (when idle it shows only
-  Send); Enter interrupts and sends, ⌘/Ctrl+Enter queues, and the composer shows the
-  live queued-message count;
+  Send); on desktop Enter interrupts and sends, ⌘/Ctrl+Enter queues, and the composer
+  shows the live queued-message count;
 - Assistant text uses the host Markdown renderer, falling back to plain streamed text when the host renderer is unavailable; the UI language follows the Paseo app language;
 - Open side threads are rendered by Paseo's own `AgentChat`, so Gen-UI blocks, host tool
   cards, diffs, approvals and attachments match the agent tab. The plugin keeps its own
@@ -128,7 +131,10 @@ You can also open **Settings → Plugins → ByTheWay** in Paseo.
 - Attach side agents to the main session as children
 - AI thread titles and the title-generation model
 - Send while running default for non-composer paths: interrupt (default) / queue; the
-  composer uses Enter to interrupt, ⌘/Ctrl+Enter to queue, and Shift+Enter for newlines
+  desktop composer uses Enter to interrupt, ⌘/Ctrl+Enter to queue, and Shift+Enter for
+  newlines
+- Mobile Enter key: on mobile and compact touch screens, choose whether Enter inserts a
+  newline (default; the Send button submits) or sends. Desktop shortcuts stay unchanged
 - Finish/failure notifications and permission-wait notifications
 - Permission policy (follow the main session / ask + auto-deny timeout / auto-allow read-only / deny all)
 - Total concurrency limit and the experimental cancel switch
