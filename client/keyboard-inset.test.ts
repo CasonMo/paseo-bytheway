@@ -5,7 +5,16 @@ describe("resolveKeyboardStyles", () => {
   it("moves only the plugin composer when Android AgentChat lifts the conversation", () => {
     const styles = resolveKeyboardStyles("android", true, 320);
     expect(styles.root).toBeNull();
-    expect(styles.composer).toEqual({ transform: [{ translateY: -320 }] });
+    expect(styles.composer).toEqual({ bottom: 320 });
+  });
+
+  it("keeps Android transcript layout intact when the composer lifts", () => {
+    expect(resolveKeyboardStyles("android", true, 320).root).toBeNull();
+  });
+
+  it("clears Android positioning when the keyboard closes", () => {
+    const styles = resolveKeyboardStyles("android", true, 0);
+    expect(styles).toEqual({ root: null, composer: null });
   });
 
   it("keeps Android placeholders above the composer without AgentChat", () => {
