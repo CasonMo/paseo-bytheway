@@ -10,10 +10,13 @@ export function resolveKeyboardInset(keyboardHeight: number, hostGap: number): n
 }
 
 export function resolveKeyboardStyles(platform: string, hasAgentChat: boolean, inset: number) {
-  if (inset <= 0) return { root: null, composer: null };
-  // Android 的 AgentChat 即使关闭内置输入框，也会随键盘上移。保持列表高度，只移动插件输入框。
+  // AgentChat 即使关闭内置输入框，也会随 Android 键盘上移；保持列表高度，只定位插件输入框。
+  // 相对定位不创建合成层，避免 Fabric 在键盘动画中重挂接输入框所在的原生父视图（#22）。
   if (platform === "android" && hasAgentChat) {
-    return { root: null, composer: { transform: [{ translateY: -inset }] } };
+    return inset <= 0
+      ? { root: null, composer: null }
+      : { root: null, composer: { bottom: inset } };
   }
+  if (inset <= 0) return { root: null, composer: null };
   return { root: { marginBottom: inset }, composer: null };
 }

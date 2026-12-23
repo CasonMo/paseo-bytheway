@@ -1187,7 +1187,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
       </View>
 
       {/* Composer */}
-      <View style={[styles.composer, keyboardStyles.composer]}>
+      <View style={[styles.composer, keyboardStyles.composer]} collapsable={false}>
         {queuedMessages.length > 0 ? (
           <Pressable
             accessibilityRole="button"

@@ -1,7 +1,7 @@
 {
   "id": "paseo-bytheway",
   "name": "ByTheWay",
-  "description": "Use /btw in any workspace, with or without a project. Choose a saved Paseo agent profile or a model. Set a default profile and send shortcut (Enter or Shift+Enter) in the side panel, adjust run settings, attach files and images, queue messages, and follow tools, subagents and approvals in real time. Agent-facing prompts, permission denial messages and AI titles follow the app language.",
+  "description": "Use /btw in any workspace, with or without a project. Side chats have a separate input from the main chat. Choose a saved Paseo agent profile or a model. Set a default profile and send shortcut (Enter or Shift+Enter) in the side panel, adjust run settings, attach files and images, queue messages, and follow tools, subagents and approvals in real time. Agent-facing prompts, permission denial messages and AI titles follow the app language.",
   "requirements": {
     "paseo": ">=0.20.2"
   },
@@ -14,15 +14,15 @@
   "translations": {
     "zh-CN": {
       "name": "ByTheWay 侧聊",
-      "description": "在关联或未关联项目的工作区中用 /btw 发起侧聊，可选已保存的 Paseo Agent Profile 或直接选模型。支持在侧聊面板设置默认 Profile、配置发送快捷键（Enter / Shift+Enter）、调整运行参数、图片和文件附件、排队发送，以及实时查看工具、子代理和审批。发送给侧聊 Agent 的提示词、权限拒绝提示与 AI 标题跟随 App 语言。"
+      "description": "在关联或未关联项目的工作区中用 /btw 发起侧聊，可选已保存的 Paseo Agent Profile 或直接选模型。侧聊与主聊天使用独立的输入框。支持在侧聊面板设置默认 Profile、配置发送快捷键（Enter / Shift+Enter）、调整运行参数、图片和文件附件、排队发送，以及实时查看工具、子代理和审批。发送给侧聊 Agent 的提示词、权限拒绝提示与 AI 标题跟随 App 语言。"
     },
     "ja": {
       "name": "ByTheWay サイドチャット",
-      "description": "プロジェクトの有無にかかわらず、保存済みの Paseo エージェントプロファイルかモデルを選び、/btw でサイドチャットを開始できます。サイドパネルで既定のプロファイルや送信ショートカット（Enter または Shift+Enter）を設定し、実行設定を変更して、画像やファイルを添付したりメッセージを送信待ちに追加したりできます。ツールの実行、サブエージェント、承認リクエストもリアルタイムで確認できます。サイドエージェント向けのプロンプト、権限拒否メッセージ、AI タイトルはアプリの言語に従います。"
+      "description": "プロジェクトの有無にかかわらず、保存済みの Paseo エージェントプロファイルかモデルを選び、/btw でサイドチャットを開始できます。サイドチャットの入力欄はメインチャットとは別です。サイドパネルで既定のプロファイルや送信ショートカット（Enter または Shift+Enter）を設定し、実行設定を変更して、画像やファイルを添付したりメッセージを送信待ちに追加したりできます。ツールの実行、サブエージェント、承認リクエストもリアルタイムで確認できます。サイドエージェント向けのプロンプト、権限拒否メッセージ、AI タイトルはアプリの言語に従います。"
     },
     "ko": {
       "name": "ByTheWay 사이드 채팅",
-      "description": "프로젝트 연결 여부와 관계없이 저장한 Paseo 에이전트 프로필이나 모델을 선택하고 /btw로 사이드 채팅을 시작하세요. 사이드 패널에서 기본 프로필과 전송 단축키(Enter 또는 Shift+Enter)를 설정하고, 실행 설정을 조정하며, 이미지와 파일을 첨부하거나 메시지를 대기열에 추가할 수 있습니다. 도구 실행, 하위 에이전트, 승인 요청도 실시간으로 확인할 수 있습니다. 에이전트 프롬프트, 권한 거부 메시지, AI 제목은 앱 언어를 따릅니다."
+      "description": "프로젝트 연결 여부와 관계없이 저장한 Paseo 에이전트 프로필이나 모델을 선택하고 /btw로 사이드 채팅을 시작하세요. 사이드 채팅은 메인 채팅과 별도의 입력창을 사용합니다. 사이드 패널에서 기본 프로필과 전송 단축키(Enter 또는 Shift+Enter)를 설정하고, 실행 설정을 조정하며, 이미지와 파일을 첨부하거나 메시지를 대기열에 추가할 수 있습니다. 도구 실행, 하위 에이전트, 승인 요청도 실시간으로 확인할 수 있습니다. 에이전트 프롬프트, 권한 거부 메시지, AI 제목은 앱 언어를 따릅니다."
     }
   }
 }

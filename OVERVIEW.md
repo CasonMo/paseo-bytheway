@@ -147,7 +147,8 @@ No account or extra keys are required; the plugin reuses the agent providers con
 in Paseo. Requires Paseo 0.20.2 or later. The daemon runs on any platform Paseo supports,
 and the interface works on desktop, web, and mobile clients. On the iOS and Android apps and
 touch web clients, the composer lifts above the on-screen keyboard while it is open.
-On Android, Paseo moves the conversation while ByTheWay moves its own composer.
+On Android, Paseo moves the conversation while ByTheWay moves its own composer without
+reparenting its native input view, so the first tap keeps focus in the side chat.
 You can scroll through messages between the tabs and the composer.
 
 ## Data and permissions
