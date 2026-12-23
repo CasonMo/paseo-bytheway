@@ -31,6 +31,8 @@ export interface PromptCopy {
   systemModeProvider: string;
   systemModeWork: string;
   systemClosing: string;
+  permissionDeniedAll: string;
+  permissionTimeout: string;
   continuationPrompt: (seedAgentId: string) => string;
   previousThreadSummary: string;
   continuationSummarySuffix: string;
@@ -86,6 +88,8 @@ const ZH_PROMPTS: PromptCopy = {
   systemModeProvider: "遵循当前 Paseo provider mode 的权限约束；不要尝试绕过该模式的限制。",
   systemModeWork: "你可以执行任务所需的操作；保持改动最小、聚焦，不做无关重构。",
   systemClosing: "回答保持聚焦、简洁、结构清晰，使用与用户问题相同的语言。",
+  permissionDeniedAll: "侧聊权限策略为全部拒绝（可在设置中调整）",
+  permissionTimeout: "侧聊权限请求超时未处理，已自动拒绝（可在面板重新发起）",
   continuationPrompt: (seedAgentId) =>
     `这是一条接续的侧聊线程（用户更换了模型或模式）。请先调用 MCP 工具 get_agent_activity 读取 agent ${seedAgentId} 的最近活动，了解先前对话的结论与语气，然后处理：`,
   previousThreadSummary: "以下为前一条侧聊线程的历史摘要",
@@ -149,6 +153,10 @@ const EN_PROMPTS: PromptCopy = {
     "You may perform the operations needed for the task; keep changes minimal and focused, and do not perform unrelated refactoring.",
   systemClosing:
     "Keep answers focused, concise, and clearly structured, and answer in the same language as the user's question.",
+  permissionDeniedAll:
+    "The side-chat permission policy is set to deny all (you can adjust this in settings).",
+  permissionTimeout:
+    "The side-chat permission request timed out and was denied automatically (you can retry from the panel).",
   continuationPrompt: (seedAgentId) =>
     `This is a continued side-chat thread (the user changed the model or mode). First call the MCP tool get_agent_activity for agent ${seedAgentId} to read its recent activity and understand the previous conversation's conclusions and tone, then handle:`,
   previousThreadSummary: "Previous side-chat thread summary",

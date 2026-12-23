@@ -31,12 +31,15 @@ export interface ThreadRecord {
   syncCursor: TimelineSyncCursor | null;
   /** 已注入 systemPrompt 的主会话概览版本；旧线程为 0，下次续聊补一次概览附件。 */
   contextBriefVersion?: number;
+  /** 最近一次客户端请求使用的 App locale；供权限钩子等无请求上下文的场景选择文案。 */
+  locale?: string;
 }
 
 export type { FeatureValues, ThreadMode, ThreadState, ThreadView };
 
 export function toThreadView(record: ThreadRecord): ThreadView {
   const {
+    locale: _locale,
     timelineLookup: _timelineLookup,
     syncCursor: _syncCursor,
     contextBriefVersion: _contextBriefVersion,

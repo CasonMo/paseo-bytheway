@@ -30,7 +30,13 @@ vi.mock("./registry", () => ({
 }));
 
 import { readProfiles } from "./profiles";
-import { askThread, flushQueuedThread, queueThread, rebuildThread } from "./threads";
+import {
+  askThread,
+  flushQueuedThread,
+  queueThread,
+  rebuildThread,
+  rememberThreadsLocale,
+} from "./threads";
 import * as queued from "./queue";
 import { refreshThreadStates } from "./thread-recovery";
 
@@ -493,6 +499,44 @@ describe("askThread", () => {
     await vi.waitFor(() =>
       expect(registryState.threads.get(result.threadId)?.title).toBe("Short title"),
     );
+  });
+
+  it("persists the latest request locale on the thread record", async () => {
+    const state = resetState();
+    const client = fakePaseo(state);
+    const created = await askThread(client, settings, {
+      ...newThreadRequest,
+      locale: "en-US",
+    });
+    expect(registryState.threads.get(created.threadId)?.locale).toBe("en-US");
+
+    await askThread(client, settings, {
+      mainAgentId: "main",
+      question: "again",
+      mode: "ask",
+      target: { kind: "continue", threadId: created.threadId },
+      locale: "zh-CN",
+    });
+    expect(registryState.threads.get(created.threadId)?.locale).toBe("zh-CN");
+
+    rememberThreadsLocale("main", "ja-JP");
+    expect(registryState.threads.get(created.threadId)?.locale).toBe("ja-JP");
+
+    await rebuildThread(
+      client,
+      settings,
+      created.threadId,
+      "rebuilt",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "en-US",
+    );
+    expect(registryState.threads.get(created.threadId)?.locale).toBe("en-US");
   });
 
   it("localizes rebuilt prompts and summaries", async () => {

@@ -428,6 +428,7 @@ async function continueThread(
     featureValues: nextFeatureValues,
     syncCursor: syncCursorChanged ? nextSyncCursor : thread.syncCursor,
     contextBriefVersion: nextBriefVersion,
+    locale: input.locale ?? thread.locale,
     updatedAt: Date.now(),
   };
   registry.upsertThread(nextThread);
@@ -634,6 +635,7 @@ async function createThread(
     updatedAt: now,
     syncCursor,
     contextBriefVersion: 1,
+    locale: input.locale,
   };
   registry.upsertThread(record);
   if (images.length > 0) {
@@ -979,6 +981,7 @@ export async function rebuildThread(
     updatedAt: now,
     syncCursor: nextSyncCursor,
     contextBriefVersion: 1,
+    locale: locale ?? thread.locale,
   };
   registry.upsertThread(record);
   if (clientRequestId) registry.rememberRequestId(clientRequestId, record.id);
@@ -1096,6 +1099,15 @@ export async function removeQueuedThread(paseo: PaseoApi, threadId: string, item
   const thread = registry.getThread(threadId);
   if (!thread) throw bythewayError("thread-not-found", "线程不存在");
   return queued.remove(threadId, itemId);
+}
+
+/** 记录主会话下各线程的最新 App locale，供无请求上下文的权限钩子使用。 */
+export function rememberThreadsLocale(mainAgentId: string, locale?: string): void {
+  if (!locale) return;
+  for (const thread of registry.listThreads(mainAgentId)) {
+    if (thread.state !== "open" || thread.locale === locale) continue;
+    registry.upsertThread({ ...thread, locale });
+  }
 }
 
 export async function promoteQueuedThread(

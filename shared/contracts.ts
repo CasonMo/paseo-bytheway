@@ -94,7 +94,7 @@ export const userAttachmentsSchema = z
 
 export const threadsList = defineRpc({
   name: "bytheway.threads.list",
-  input: z.object({ mainAgentId: z.string().min(1) }),
+  input: z.object({ mainAgentId: z.string().min(1), locale: promptLocaleSchema }),
   output: z.object({
     threads: z.array(threadViewSchema),
     threadStatuses: z.record(z.string(), threadRuntimeStatusSchema),

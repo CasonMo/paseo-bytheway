@@ -32,6 +32,22 @@ describe("promptCopy", () => {
     expect(en.titlePrompt("Review the code")).not.toContain("汉字");
   });
 
+  it("localizes permission denial messages", () => {
+    const zh = promptCopy("zh-CN");
+    expect(zh.permissionDeniedAll).toBe("侧聊权限策略为全部拒绝（可在设置中调整）");
+    expect(zh.permissionTimeout).toBe(
+      "侧聊权限请求超时未处理，已自动拒绝（可在面板重新发起）",
+    );
+
+    const en = promptCopy("en-US");
+    expect(en.permissionDeniedAll).toBe(
+      "The side-chat permission policy is set to deny all (you can adjust this in settings).",
+    );
+    expect(promptCopy("ja-JP").permissionTimeout).toBe(
+      "The side-chat permission request timed out and was denied automatically (you can retry from the panel).",
+    );
+  });
+
   it("keeps English agent-facing copy free of Chinese text", () => {
     const en = promptCopy("en-US");
     const texts = [
@@ -58,6 +74,8 @@ describe("promptCopy", () => {
       en.systemModeProvider,
       en.systemModeWork,
       en.systemClosing,
+      en.permissionDeniedAll,
+      en.permissionTimeout,
       en.continuationPrompt("agent-old"),
       en.previousThreadSummary,
       en.continuationSummarySuffix,
