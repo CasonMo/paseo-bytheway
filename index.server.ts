@@ -41,6 +41,7 @@ import {
   promoteQueuedThread,
   queueThread,
   rebuildThread,
+  rememberThreadsLocale,
   removeQueuedThread,
   renameThread,
   pinThread,
@@ -95,6 +96,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(threadsList, async (input, { paseo }) => {
     await ensureLoaded();
     ensureMaintenance(paseo);
+    rememberThreadsLocale(input.mainAgentId, input.locale);
     const threadStatuses = await refreshThreadStates(paseo, input.mainAgentId);
     const threads = listThreads(input.mainAgentId);
     // 补齐未被逐线程刷新的条目

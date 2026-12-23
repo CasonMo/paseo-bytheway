@@ -4,6 +4,7 @@ import type { SidekickSettings } from "../shared/settings";
 import { notificationContent, shouldNotifyPermission } from "../shared/notification-policy";
 import type { ThreadRecord } from "../shared/types";
 import { ensureLoaded, findThreadByAgentId } from "./registry";
+import { promptCopy } from "./prompt-markers";
 
 const timers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -31,19 +32,21 @@ export function registerPermissionAutoHandlers(
   const dispose = server.addHook("agent.permission.before", async (event, { paseo }) => {
     try {
       const agentId = event.agent.id;
-      if (!(await threadForAgent(agentId))) return; // 只处理本插件的侧聊 agent
+      const thread = await threadForAgent(agentId);
+      if (!thread) return; // 只处理本插件的侧聊 agent
 
       const settings = await readSettings();
       if (settings.permissionPolicy === "follow") return;
 
       const kind = permissionKind(event.request);
       const ref = paseo.agents.ref(agentId);
+      const copy = promptCopy(thread.locale);
 
       if (settings.permissionPolicy === "deny-all") {
         await ref
           .respondToPermission({
             requestId: event.request.id,
-            response: { behavior: "deny", message: "侧聊权限策略为全部拒绝（可在设置中调整）" },
+            response: { behavior: "deny", message: copy.permissionDeniedAll },
           })
           .catch(() => {});
         return;
@@ -65,7 +68,7 @@ export function registerPermissionAutoHandlers(
             if (!pending.some((entry) => entry.id === event.request.id)) return; // 已被处理
             await paseo.agents.ref(agentId).respondToPermission({
               requestId: event.request.id,
-              response: { behavior: "deny", message: "侧聊权限请求超时未处理，已自动拒绝（可在面板重新发起）" },
+              response: { behavior: "deny", message: copy.permissionTimeout },
             });
           } catch {
             // 会话可能已结束

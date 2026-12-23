@@ -13,9 +13,9 @@ Each side thread runs in the main agent’s workspace, including workspaces with
   question to that agent;
 - Text sent to the side agent follows the Paseo app language: system prompts, context
   snapshots and incremental updates, tool action summaries, continuation/rebuild prompts,
-  cancel-helper prompts, and AI title prompts use Chinese for `zh` and English for all
-  other locales. New thread titles use `[侧聊]` or `[ByTheWay]` accordingly, and both
-  prefixes are stripped from the panel's tab/list display;
+  cancel-helper prompts, permission denial messages, and AI title prompts use Chinese for
+  `zh` and English for all other locales. New thread titles use `[侧聊]` or `[ByTheWay]`
+  accordingly, and both prefixes are stripped from the panel's tab/list display;
 - The host `AgentChat` renders the side agent's timeline live (text, thinking, tool calls,
   todos, permissions, and Gen-UI), while the plugin keeps its own composer below it;
 - The thread directory follows Paseo agent updates live, with a 60-second metadata fallback;

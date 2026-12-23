@@ -21,6 +21,7 @@ import {
   takePendingNewThread,
   takePendingThreadFocus,
 } from "../panel-focus";
+import { useLocale } from "../i18n";
 
 export interface ThreadListState {
   threads: ThreadView[];
@@ -38,6 +39,7 @@ export function useThreadList(
 ): ThreadListState {
   const paseo = usePaseo();
   const listRpc = useRpc(threadsList);
+  const locale = useLocale();
   const [threads, setThreads] = useState<ThreadView[]>([]);
   const threadsRef = useRef<ThreadView[]>([]);
   const [threadStatuses, setThreadStatuses] = useState<Record<string, ThreadRuntimeStatus>>({});
@@ -51,7 +53,7 @@ export function useThreadList(
 
   const refresh = useCallback(async (): Promise<ThreadView[] | null> => {
     try {
-      const result = await listRpc({ mainAgentId: agentId });
+      const result = await listRpc({ mainAgentId: agentId, locale });
       setThreads(result.threads);
       setThreadStatuses(result.threadStatuses ?? {});
       setSelectedId((current) => {
@@ -66,7 +68,7 @@ export function useThreadList(
       // daemon 暂不可用：保留现有列表
       return null;
     }
-  }, [listRpc, agentId]);
+  }, [listRpc, agentId, locale]);
 
   useEffect(() => {
     void refresh();
