@@ -61,11 +61,6 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
     }
   };
 
-  void context.paseo.agents
-    .list({})
-    .then((listing) => listing.entries.forEach((entry) => ensurePill(entry.agent)))
-    .catch(() => {});
-
   const unsubscribePills = context.paseo.agents.subscribe((update) => {
     if (update.kind === "remove") {
       removePill(update.agentId);
@@ -74,6 +69,17 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
     ensurePill(update.agent);
   });
   cleanups.push(unsubscribePills);
+
+  let disposed = false;
+  void context.paseo.agents
+    .list({ subscribe: {} })
+    .then(({ entries, subscription }) => {
+      const release = () => void subscription.release().catch(() => {});
+      if (disposed) return release();
+      cleanups.push(release);
+      for (const { agent } of entries) ensurePill(agent);
+    })
+    .catch(() => {});
 
   cleanups.push(
     context.addAgentPanel({
@@ -252,6 +258,7 @@ export function registerSidekickUi(context: PluginClientContext): () => void {
   );
 
   return () => {
+    disposed = true;
     for (const dispose of cleanups) dispose();
     for (const agentId of [...pills.keys()]) removePill(agentId);
     disposeSidekickCounts();

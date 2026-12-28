@@ -22,7 +22,8 @@ Each side thread runs in the main agent’s workspace, including workspaces with
   the daemon checks agents in a batch and looks up missing agents individually.
   Continued sends use live updates.
 - The composer shows the active side agent's background work with a stop action; workspace
-  rows show a side-chat badge and every main agent's composer gets a side-chat entry;
+  rows show a side-chat badge. The client subscribes to the local daemon's agent list so the
+  Side chat button appears above the composer in existing and new main sessions without a refresh;
 - The composer shows the live queued-message count; open it to inspect, withdraw, or send
   a queued message now, and use the Queue action while a side chat is running;
 - Queued messages are dispatched serially by the plugin: one message per completed turn,
