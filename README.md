@@ -17,7 +17,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 - **权限处理**：跟随主会话时，新线程继承主会话的 Mode、思考档与 provider features（如 opencode `auto_accept`），权限默认与主会话一致；插件权限策略与超时仍在 server 端生效，审批 UI 由 AgentChat 在会话内展示。
 - **停止**：先尝试 MCP 辅助取消，5 秒未生效自动提示「打开标签页停止」。
 - **后台任务**：输入框上方显示侧聊 agent 的 background work，可一键停止；打断后的旧工具不会看起来永远卡在 running。
-- **入口可见**：workspace 侧栏行显示侧聊数量 badge；每个主 agent 的 composer 旁有「侧聊」入口。
+- **入口可见**：工作区侧栏显示侧聊数量；已有和新建主会话的输入框上方都有「侧聊」按钮，无需刷新客户端。
 - **键盘适配**：iOS、Android 原生应用与触屏 Web 端弹出软键盘时，输入区自动移到键盘上方，收起后复原。Android 上由 Paseo 调整会话位置，消息可在标签栏与输入区之间滚动；输入框保留原生视图层级，首次点击即可在侧聊中输入，不会把文字写进主聊天草稿。发送快捷键由设置统一控制，发送按钮始终可发送。
 - **运行中**：按钮互斥——回答中只显示「停止」，空闲时只显示「发送」；发送快捷键由设置统一控制（默认 `Shift+Enter` 发送、`Enter` 换行；可选 `Enter` 发送、`Shift+Enter` 换行），`⌘/Ctrl+Enter` 排队，发送按钮始终可发送；输入区上方显示排队数量。
 - **通知**：侧聊在后台完成/失败，或等待工具权限时发送系统通知；点击通知直接打开对应侧聊线程（可在设置关闭）。
@@ -47,7 +47,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 ```bash
 npm install
 npm run typecheck   # TypeScript
-npm test            # vitest（文案与提示词本地化 / Profile 选择与隔离 / 设置 / 上下文游标 / 附件 / 线程生命周期）
+npm test            # vitest（侧聊按钮注册与清理 / 文案与提示词本地化 / Profile 选择与隔离 / 设置 / 上下文游标 / 附件 / 线程生命周期）
 npm run smoke       # 端到端：直连本地 daemon（优先使用本机凭据，默认本机端点也支持环境中的 PASEO_PASSWORD）
 npm run busy-behavior-check  # 运行中发送：busy→queue 当前轮结束后发送（需本地 daemon）
 npm run thinking-switch-check # 校验同一 subagent 的思考档真实切换（需本地 daemon）
