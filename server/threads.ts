@@ -11,7 +11,7 @@ import {
 } from "../shared/attachments";
 import type { SidekickSettings } from "../shared/settings";
 import type { ThreadMode, ThreadRecord } from "../shared/types";
-import { bythewayError } from "../shared/errors";
+import { bythewayError, parseBythewayError } from "../shared/errors";
 import { splitModel, type EffectiveAgentConfig } from "../shared/model-configs";
 import {
   resolveSendBehavior,
@@ -159,6 +159,7 @@ export interface AskInput {
   thinkingOptionId?: string | null;
   featureValues?: Record<string, unknown>;
   activeTurnBehavior?: BusySendBehavior;
+  requireIdle?: boolean;
   continuationOf?: string;
   clientRequestId?: string;
   echoImages?: ImageEchoData;
@@ -175,7 +176,12 @@ export interface AskResult {
   effectiveConfig: EffectiveAgentConfig;
 }
 
-export async function askThread(paseo: PaseoApi, settings: SidekickSettings, input: AskInput): Promise<AskResult> {
+export async function askThread(
+  paseo: PaseoApi,
+  settings: SidekickSettings,
+  input: AskInput,
+  backgroundPaseo = paseo,
+): Promise<AskResult> {
   await registry.ensureLoaded();
 
   if (input.clientRequestId) {
@@ -267,6 +273,7 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
     messageId: messageIdForRequest(input.clientRequestId),
     locale: input.locale,
   });
+  maybeGenerateTitle(backgroundPaseo, settings, record, mainRef, input.locale);
   if (input.clientRequestId) registry.rememberRequestId(input.clientRequestId, record.id);
   return {
     threadId: record.id,
@@ -301,6 +308,7 @@ async function continueThread(
   }
 
   const busy = agent.status === "running";
+  if (busy && input.requireIdle) throw bythewayError("thread-running", "侧聊仍在运行");
   // 运行中按设置排队，或打断当前回答后发送。
   const behavior = resolveSendBehavior(
     busy,
@@ -432,7 +440,7 @@ async function continueThread(
     updatedAt: Date.now(),
   };
   registry.upsertThread(nextThread);
-  void writeThreadMetadata(paseo, nextThread);
+  await writeThreadMetadata(paseo, nextThread);
   console.log(
     `[bytheway] thread ${thread.id} ${nextThreadMode !== thread.mode ? `mode switched to ${nextThreadMode}` : "continued"} (${behavior})`,
   );
@@ -644,7 +652,6 @@ async function createThread(
   console.log(
     `[bytheway] thread ${threadId} created (agent ${spawned.agentId}, mode=${input.mode})`,
   );
-  maybeGenerateTitle(paseo, settings, record, input.main, input.locale);
   return record;
 }
 
@@ -1000,10 +1007,25 @@ export async function rebuildThread(
   };
 }
 
+const cancelHelperTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+export async function archiveCancelHelper(paseo: PaseoApi, agentId: string): Promise<void> {
+  const timer = cancelHelperTimers.get(agentId);
+  if (!timer) return;
+  try {
+    await paseo.agents.ref(agentId).archive();
+  } catch {
+    return;
+  }
+  clearTimeout(timer);
+  cancelHelperTimers.delete(agentId);
+}
+
 export async function cancelThread(
   paseo: PaseoApi,
   threadId: string,
   locale?: string,
+  backgroundPaseo = paseo,
 ): Promise<{ requested: boolean; note: string }> {
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
@@ -1024,11 +1046,12 @@ export async function cancelThread(
       labels: { sidekick: "helper" },
       background: true,
     });
-    // 辅助 agent 用完即弃（90 秒后归档，尽力而为）
     const helperId = helper.id;
-    setTimeout(() => {
-      void paseo.agents.ref(helperId).archive().catch(() => {});
+    const timer = setTimeout(() => {
+      cancelHelperTimers.delete(helperId);
+      void backgroundPaseo.agents.ref(helperId).archive().catch(() => {});
     }, 90_000);
+    cancelHelperTimers.set(helperId, timer);
   } catch (error) {
     return {
       requested: false,
@@ -1036,6 +1059,18 @@ export async function cancelThread(
     };
   }
   return { requested: true, note: "已发起取消请求（实验性）；5 秒未生效请在标签页中停止" };
+}
+
+function openQueueThread(threadId: string): ThreadRecord {
+  const thread = registry.getThread(threadId);
+  if (!thread) throw bythewayError("thread-not-found", "线程不存在");
+  if (thread.state !== "open") {
+    throw bythewayError(
+      "thread-stopped",
+      "该侧聊已停止：可「重建并继续」，或用 /btw-new 新开线程",
+    );
+  }
+  return thread;
 }
 
 export async function queueThread(
@@ -1048,35 +1083,56 @@ export async function queueThread(
   locale?: string,
 ): Promise<{ id: string; position: number }> {
   await registry.ensureLoaded();
-  const thread = registry.getThread(threadId);
-  if (!thread) throw bythewayError("thread-not-found", "线程不存在");
-  if (thread.state !== "open") {
-    throw bythewayError(
-      "thread-stopped",
-      "该侧聊已停止：可「重建并继续」，或用 /btw-new 新开线程",
-    );
-  }
+  openQueueThread(threadId);
   const item = queued.enqueue(threadId, question, attachments, echoImages, locale);
-  void flushQueuedThread(paseo, settings, threadId);
-  return { id: item.id, position: queued.list(threadId).length };
+  const position = queued.list(threadId).length;
+  await flushQueuedThread(paseo, settings, threadId, item.id);
+  return { id: item.id, position };
 }
+
+const queueFlushes = new Map<string, Promise<boolean>>();
 
 /** 串行发送插件队列的队首；宿主 queue 会把多条合并到一轮，这里一次只发一条。 */
 export async function flushQueuedThread(
   paseo: PaseoApi,
   settings: SidekickSettings,
   threadId: string,
+  submittedId?: string,
 ): Promise<void> {
-  await registry.ensureLoaded();
-  const thread = registry.getThread(threadId);
-  if (!thread || thread.state !== "open") {
-    queued.clear(threadId);
-    return;
+  const previous = queueFlushes.get(threadId);
+  const dispatch = async () => {
+    const sent = await previous?.catch(() => false);
+    if (sent && submittedId) return true;
+    return dispatchQueuedHead(paseo, settings, threadId);
+  };
+  const current = dispatch();
+  queueFlushes.set(threadId, current);
+  try {
+    await current;
+  } catch (error) {
+    const code = parseBythewayError(message(error))?.code;
+    if (code === "thread-running") return;
+    if (submittedId && code) {
+      queued.remove(threadId, submittedId);
+      throw error;
+    }
+    console.error("[bytheway] queued send failed", threadId, code ?? "send-failed");
+  } finally {
+    if (queueFlushes.get(threadId) === current) queueFlushes.delete(threadId);
   }
+}
+
+async function dispatchQueuedHead(
+  paseo: PaseoApi,
+  settings: SidekickSettings,
+  threadId: string,
+): Promise<boolean> {
+  await registry.ensureLoaded();
+  const thread = openQueueThread(threadId);
   const snapshot = await readAgent(paseo.agents.ref(thread.agentId)).catch(() => null);
-  if (snapshot?.agent.status === "running") return;
+  if (snapshot?.agent.status === "running") return false;
   const item = queued.takeFirst(threadId);
-  if (!item) return;
+  if (!item) return false;
   try {
     await askThread(paseo, settings, {
       mainAgentId: thread.mainAgentId,
@@ -1085,12 +1141,14 @@ export async function flushQueuedThread(
       echoImages: item.echoImages,
       mode: thread.mode,
       target: { kind: "continue", threadId },
+      requireIdle: true,
       clientRequestId: `queue:${item.id}`,
       locale: item.locale,
     });
+    return true;
   } catch (error) {
     queued.requeueFront(threadId, item);
-    console.error("[bytheway] queued send failed", message(error));
+    throw error;
   }
 }
 

@@ -65,9 +65,10 @@ function permissionEvent() {
   };
 }
 
-function setup() {
+function setup(paseo?: ReturnType<typeof fakePaseo>) {
   let handler: ((event: any, context: any) => Promise<void>) | undefined;
   const server = {
+    paseo,
     addHook: (name: string, next: (event: any, context: any) => Promise<void>) => {
       if (name === "agent.permission.before") handler = next;
       return () => {};
@@ -105,7 +106,7 @@ describe("registerPermissionAutoHandlers", () => {
   ])("localizes deny-all denials for %s", async (locale, expected) => {
     mocks.threads.set("t1", threadRecord(locale));
     const responses: unknown[] = [];
-    const { server, handler } = setup();
+    const { server, handler } = setup(fakePaseo([]));
     const dispose = registerPermissionAutoHandlers(server, async () => settings("deny-all"));
 
     await handler()(permissionEvent(), { paseo: fakePaseo(responses) });
@@ -127,10 +128,12 @@ describe("registerPermissionAutoHandlers", () => {
       agent: { pendingPermissions: [{ id: "req-1" }] },
     });
     const responses: unknown[] = [];
-    const { server, handler } = setup();
+    const { server, handler } = setup(fakePaseo(responses));
     const dispose = registerPermissionAutoHandlers(server, async () => settings("ask"));
 
-    await handler()(permissionEvent(), { paseo: fakePaseo(responses) });
+    const caller = Proxy.revocable(fakePaseo([]), {});
+    await handler()(permissionEvent(), { paseo: caller.proxy });
+    caller.revoke();
     await vi.advanceTimersByTimeAsync(60_000);
     dispose();
 

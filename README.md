@@ -1,13 +1,14 @@
 # ByTheWay 侧聊（paseo-bytheway）
 
-不打断主会话的旁路侧聊（Paseo 插件）。
-Side chats for Paseo agent sessions — ask questions or run small side tasks without touching the main session.
+ByTheWay 将主会话的上下文带入多个独立侧聊，让你在任意 Paseo 工作区与不同的 AI 助手并行探索思路、比较方案、推进任务，而不打断主线。
+
+ByTheWay brings the context of your main Paseo session into independent side chats, so you can explore ideas, compare approaches, and run tasks in parallel with different AI agents without interrupting the main conversation.
 
 ## 功能
 
 - **AgentChat 会话**：侧聊会话固定由宿主 `AgentChat` 渲染，Gen-UI 的 `ui` 块、工具卡片、diff、审批与 agent tab 一致；插件只保留自己的输入框（模型/思考/Mode/Feature、附件、排队发送、stop）以及输入框上方的 Subagent/后台任务胶囊。“主会话”胶囊已移除，AgentChat 自带父代理入口。
 - **图片回显**：面板发送的图片除走 Paseo 原生图片通道给模型外，还会由插件进程统一追加右对齐的小缩略图气泡，Web/iPad 等所有客户端都能看到；点缩略图会在插件内全屏预览。大图会先缩略并限制体积，队列中的图片也会在真正发送时补回显。
-- **队列管理**：插件使用自己的串行队列，一次只发一条，上一轮结束后再发下一条（不使用宿主会合并多条的 queue）。输入区上方显示实时排队数量；点开可查看、撤回或立即发送。运行中可点「排队发送」；发送快捷键可在设置中选择 `Shift+Enter`（默认，`Enter` 换行）或 `Enter`（`Shift+Enter` 换行），`⌘/Ctrl+Enter` 排队，所有端一致。
+- **队列管理**：按 `⌘/Ctrl+Enter` 排队。侧聊空闲时立即发送队首消息；运行中则等当前回答结束，同时提交多条也每轮只发一条。只有仍在等待的消息才显示排队提示。若立即发送受并发上限阻止，输入框会保留草稿并提示原因。点开排队数量可查看、撤回或立即发送。
 - **实时线程目录**：订阅 Paseo 的 agent_update 实时刷新线程状态；列表元数据每 60 秒兜底刷新，服务端用 `agents.list` 批量查询，对列表中缺失的会话单独核对状态；续聊发送后直接依赖 agent_update 增量更新，不再等待额外的全量列表刷新；workspace badge 用共享客户端订阅，不再轮询 `threadsSummary`；线程菜单支持置顶/取消置顶，置顶项始终排在最前。
 - **线程化**：支持未关联项目的工作区，侧聊与主会话共用工作区。`/btw` 续聊、`/btw-new` 新开；新线程默认继承主会话原有 Mode/思考/Features；`/fork` 克隆当前会话。
 - **Subagent 管理**：当前侧聊 agent 派生的 Paseo 子 agent 与 provider 原生 subagent 统一显示在输入框上方的浮动胶囊里；没有 subagent 时整块隐藏，有运行中的 subagent 时显示实时数量。点开可查看状态、打开详情、分离或归档 Paseo 子 agent，并可批量归档已完成项；provider 原生 subagent 仅支持查看。
@@ -47,7 +48,7 @@ Side chats for Paseo agent sessions — ask questions or run small side tasks wi
 ```bash
 npm install
 npm run typecheck   # TypeScript
-npm test            # vitest（侧聊按钮注册与清理 / 文案与提示词本地化 / Profile 选择与隔离 / 设置 / 上下文游标 / 附件 / 线程生命周期）
+npm test            # vitest（侧聊按钮注册与清理 / 文案与提示词本地化 / Profile 选择与隔离 / 设置 / 上下文游标 / 附件 / 线程生命周期 / 空闲与忙碌时的队列派发 / 后台任务）
 npm run smoke       # 端到端：直连本地 daemon（优先使用本机凭据，默认本机端点也支持环境中的 PASEO_PASSWORD）
 npm run busy-behavior-check  # 运行中发送：busy→queue 当前轮结束后发送（需本地 daemon）
 npm run thinking-switch-check # 校验同一 subagent 的思考档真实切换（需本地 daemon）

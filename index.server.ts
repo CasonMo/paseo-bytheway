@@ -1,5 +1,4 @@
 import { readAgent } from "./server/agent-lookup";
-import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   modelConfigsList,
   profilesList,
@@ -20,7 +19,7 @@ import {
 import { sidekickSettings, type SidekickSettings } from "./shared/settings";
 import { toThreadView } from "./shared/types";
 import type { EffectiveAgentConfig } from "./shared/model-configs";
-import { registerNotificationHooks, registerPermissionAutoHandlers } from "./server/hooks";
+import { registerNotificationHooks, registerPermissionAutoHandlers, type ServerContext } from "./server/hooks";
 import {
   ensureLoaded as ensureModelConfigsLoaded,
   flushSave as flushModelConfigsSave,
@@ -34,6 +33,7 @@ import {
   listThreads,
 } from "./server/registry";
 import {
+  archiveCancelHelper,
   archiveThread,
   askThread,
   cancelThread,
@@ -55,7 +55,7 @@ import { getProfile, readProfiles, profileUnavailable } from "./server/profiles"
 import { checkUpdate } from "./server/update";
 import { list as listQueued } from "./server/queue";
 
-export default function contribute(server: PluginServerContext) {
+export default function contribute(server: ServerContext) {
   const settings = server.registerSettings(sidekickSettings);
 
   const readSettings = async (): Promise<SidekickSettings> => {
@@ -84,13 +84,13 @@ export default function contribute(server: PluginServerContext) {
   const disposeNotificationHooks = registerNotificationHooks(server, readSettings);
   const disposeQueueHook = server.addHook("agent.turn.after", async (event, { paseo }) => {
     const thread = findThreadByAgentId(event.agent.id);
-    if (!thread) return;
+    if (!thread) return archiveCancelHelper(server.paseo ?? paseo, event.agent.id);
     await flushQueuedThread(paseo, await readSettings(), thread.id);
   });
 
   let stopMaintenance: (() => void) | null = null;
   const ensureMaintenance = (paseo: Parameters<typeof startThreadMaintenance>[0]) => {
-    stopMaintenance ??= startThreadMaintenance(paseo);
+    stopMaintenance ??= startThreadMaintenance(server.paseo ?? paseo);
   };
 
   server.handle(threadsList, async (input, { paseo }) => {
@@ -147,7 +147,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(threadsAsk, async (input, { paseo }) => {
     ensureMaintenance(paseo);
     const values = await readSettings();
-    const result = await askThread(paseo, values, input);
+    const result = await askThread(paseo, values, input, server.paseo);
     await rememberEffectiveConfig(values, result.effectiveConfig);
     return {
       threadId: result.threadId,
@@ -193,7 +193,7 @@ export default function contribute(server: PluginServerContext) {
   });
 
   server.handle(threadsCancel, async (input, { paseo }) => {
-    return cancelThread(paseo, input.threadId, input.locale);
+    return cancelThread(paseo, input.threadId, input.locale, server.paseo);
   });
 
   server.handle(threadsQueue, async (input, { paseo }) => {
