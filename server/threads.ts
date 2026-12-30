@@ -175,7 +175,12 @@ export interface AskResult {
   effectiveConfig: EffectiveAgentConfig;
 }
 
-export async function askThread(paseo: PaseoApi, settings: SidekickSettings, input: AskInput): Promise<AskResult> {
+export async function askThread(
+  paseo: PaseoApi,
+  settings: SidekickSettings,
+  input: AskInput,
+  backgroundPaseo = paseo,
+): Promise<AskResult> {
   await registry.ensureLoaded();
 
   if (input.clientRequestId) {
@@ -267,6 +272,7 @@ export async function askThread(paseo: PaseoApi, settings: SidekickSettings, inp
     messageId: messageIdForRequest(input.clientRequestId),
     locale: input.locale,
   });
+  maybeGenerateTitle(backgroundPaseo, settings, record, mainRef, input.locale);
   if (input.clientRequestId) registry.rememberRequestId(input.clientRequestId, record.id);
   return {
     threadId: record.id,
@@ -432,7 +438,7 @@ async function continueThread(
     updatedAt: Date.now(),
   };
   registry.upsertThread(nextThread);
-  void writeThreadMetadata(paseo, nextThread);
+  await writeThreadMetadata(paseo, nextThread);
   console.log(
     `[bytheway] thread ${thread.id} ${nextThreadMode !== thread.mode ? `mode switched to ${nextThreadMode}` : "continued"} (${behavior})`,
   );
@@ -644,7 +650,6 @@ async function createThread(
   console.log(
     `[bytheway] thread ${threadId} created (agent ${spawned.agentId}, mode=${input.mode})`,
   );
-  maybeGenerateTitle(paseo, settings, record, input.main, input.locale);
   return record;
 }
 
@@ -1004,6 +1009,7 @@ export async function cancelThread(
   paseo: PaseoApi,
   threadId: string,
   locale?: string,
+  backgroundPaseo = paseo,
 ): Promise<{ requested: boolean; note: string }> {
   await registry.ensureLoaded();
   const thread = registry.getThread(threadId);
@@ -1027,7 +1033,7 @@ export async function cancelThread(
     // 辅助 agent 用完即弃（90 秒后归档，尽力而为）
     const helperId = helper.id;
     setTimeout(() => {
-      void paseo.agents.ref(helperId).archive().catch(() => {});
+      void backgroundPaseo.agents.ref(helperId).archive().catch(() => {});
     }, 90_000);
   } catch (error) {
     return {
@@ -1057,8 +1063,9 @@ export async function queueThread(
     );
   }
   const item = queued.enqueue(threadId, question, attachments, echoImages, locale);
-  void flushQueuedThread(paseo, settings, threadId);
-  return { id: item.id, position: queued.list(threadId).length };
+  const position = queued.list(threadId).length;
+  await flushQueuedThread(paseo, settings, threadId);
+  return { id: item.id, position };
 }
 
 /** 串行发送插件队列的队首；宿主 queue 会把多条合并到一轮，这里一次只发一条。 */

@@ -26,8 +26,9 @@ Each side thread runs in the main agent’s workspace, including workspaces with
   Side chat button appears above the composer in existing and new main sessions without a refresh;
 - The composer shows the live queued-message count; open it to inspect, withdraw, or send
   a queued message now, and use the Queue action while a side chat is running;
-- Queued messages are dispatched serially by the plugin: one message per completed turn,
-  avoiding the host queue's batch dispatch. The queue lives in daemon memory only;
+- Press ⌘/Ctrl+Enter to queue a message. An idle side chat sends the first queued message
+  immediately. A busy chat sends one message after each turn, without batching.
+  The queue lives in daemon memory only;
 - Paseo child agents and provider-native subagents spawned by the active side agent are
   merged into a Subagent pill above the composer; the pill is hidden when there are none;
 - Images sent from the panel also append a small, right-aligned thumbnail bubble from the
@@ -186,6 +187,9 @@ You can scroll through messages between the tabs and the composer.
   approval requests. By default Paseo handles them using the side agent's settings.
   Optional plugin policies can auto-allow read-only requests, deny all, or auto-deny
   unanswered requests after the configured tiered timeout;
+- On hosts with a plugin service account, thread maintenance, AI titles, delayed cleanup
+  of cancel helpers and permission timeouts use that account. Immediate sends, including
+  queued messages dispatched to idle threads, use the caller's permissions.
 - Stop: cancellation is requested through Paseo's tools first; if it does not take
   effect, the panel points to the native tab to stop the agent there.
 

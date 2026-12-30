@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PluginServerContext } from "@getpaseo/plugin/server";
+import contribute from "../index.server";
+import { threadsAsk, threadsCancel, threadsQueue } from "../shared/contracts";
 import type { SidekickSettings } from "../shared/settings";
 import type { ThreadRecord } from "../shared/types";
 import type { PaseoApi } from "./threads";
@@ -38,6 +41,7 @@ import {
   rememberThreadsLocale,
 } from "./threads";
 import * as queued from "./queue";
+import * as uploads from "./uploads";
 import { refreshThreadStates } from "./thread-recovery";
 
 const settings = {
@@ -501,6 +505,48 @@ describe("askThread", () => {
     );
   });
 
+  it("uses the plugin client for maintenance, AI titles and delayed cancel cleanup", async () => {
+    vi.useFakeTimers();
+    const sweep = vi.spyOn(uploads, "sweepStaleUploads").mockResolvedValue(undefined);
+    const foreground = resetState();
+    const background = resetState();
+    const paseo = fakePaseo(background);
+    const list = vi.spyOn(paseo.agents, "list");
+    const handle = vi.fn();
+    const dispose = contribute({
+      paseo,
+      handle,
+      addHook: () => () => {},
+      registerSettings: () => ({
+        read: async () => ({ status: "ready", values: { ...settings, aiTitles: true } }),
+      }),
+    } as unknown as PluginServerContext);
+    const invoke = async (contract: unknown, input: unknown) => {
+      const handler = handle.mock.calls.find(([registered]) => registered === contract)![1];
+      const caller = Proxy.revocable(fakePaseo(foreground), {});
+      const result = await handler(input, { paseo: caller.proxy });
+      caller.revoke();
+      return result;
+    };
+    try {
+      const { threadId } = await invoke(threadsAsk, newThreadRequest);
+      await invoke(threadsQueue, { threadId, question: "queued" });
+      expect(foreground.sends).toBe(1);
+      foreground.oldStatus = "running";
+      await invoke(threadsCancel, { threadId });
+      await vi.advanceTimersByTimeAsync(90_000);
+
+      expect(foreground.created).toHaveLength(2);
+      expect(background.helperRuns).toHaveLength(1);
+      expect(list).toHaveBeenCalled();
+      expect(background.archived).toEqual(["created-2"]);
+    } finally {
+      dispose();
+      sweep.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("persists the latest request locale on the thread record", async () => {
     const state = resetState();
     const client = fakePaseo(state);
@@ -649,14 +695,27 @@ describe("askThread", () => {
     );
   });
 
+  it("dispatches an idle queue before the caller expires and returns the enqueue position", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = resetState();
+    const caller = Proxy.revocable(fakePaseo(state), {});
+
+    const result = await queueThread(caller.proxy, settings, "t1", "queued");
+    caller.revoke();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(result.position).toBe(1);
+    expect(state.sends).toBe(1);
+    expect(queued.list("t1")).toHaveLength(0);
+  });
+
   it("flushes plugin-queued messages one at a time", async () => {
     registryState.threads.set("t1", threadRecord({ id: "t1" }));
     const state = resetState();
     state.oldStatus = "running";
     const client = fakePaseo(state);
-    await queueThread(client, settings, "t1", "first");
-    await queueThread(client, settings, "t1", "second");
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect((await queueThread(client, settings, "t1", "first")).position).toBe(1);
+    expect((await queueThread(client, settings, "t1", "second")).position).toBe(2);
     expect(queued.list("t1")).toHaveLength(2);
     expect(state.sends).toBe(0);
 
@@ -676,7 +735,6 @@ describe("askThread", () => {
     state.oldStatus = "running";
     const client = fakePaseo(state);
     await queueThread(client, settings, "t1", "queued", undefined, undefined, "en-US");
-    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(queued.list("t1")).toHaveLength(1);
 
     state.oldStatus = "idle";

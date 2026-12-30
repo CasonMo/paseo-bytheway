@@ -1,10 +1,12 @@
 import { readAgent } from "./agent-lookup";
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
 import type { SidekickSettings } from "../shared/settings";
 import { notificationContent, shouldNotifyPermission } from "../shared/notification-policy";
 import type { ThreadRecord } from "../shared/types";
 import { ensureLoaded, findThreadByAgentId } from "./registry";
 import { promptCopy } from "./prompt-markers";
+
+export type ServerContext = PluginServerContext & { readonly paseo?: PluginHandlerContext["paseo"] };
 
 const timers = new Set<ReturnType<typeof setTimeout>>();
 
@@ -26,7 +28,7 @@ async function threadForAgent(agentId: string): Promise<ThreadRecord | undefined
  * - deny-all：立即拒绝
  */
 export function registerPermissionAutoHandlers(
-  server: PluginServerContext,
+  server: ServerContext,
   readSettings: () => Promise<SidekickSettings>,
 ): () => void {
   const dispose = server.addHook("agent.permission.before", async (event, { paseo }) => {
@@ -59,14 +61,15 @@ export function registerPermissionAutoHandlers(
 
       const minutes = kind === "read" ? settings.permissionTimeoutReadMin : settings.permissionTimeoutWriteMin;
       if (minutes <= 0) return;
+      const timeoutRef = server.paseo?.agents.ref(agentId) ?? ref;
       const timer = setTimeout(() => {
         timers.delete(timer);
         void (async () => {
           try {
-            const snapshot = await readAgent(paseo.agents.ref(agentId));
+            const snapshot = await readAgent(timeoutRef);
             const pending = snapshot?.agent.pendingPermissions ?? [];
             if (!pending.some((entry) => entry.id === event.request.id)) return; // 已被处理
-            await paseo.agents.ref(agentId).respondToPermission({
+            await timeoutRef.respondToPermission({
               requestId: event.request.id,
               response: { behavior: "deny", message: copy.permissionTimeout },
             });
