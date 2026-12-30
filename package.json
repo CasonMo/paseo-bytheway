@@ -43,7 +43,7 @@
     "vitest": "^4.1.6",
     "zod": "^4.4.3"
   },
-  "description": "Use the Side chat button or /btw in any workspace, with or without a project. Side chats have a separate input. Choose a saved Paseo agent profile or model, set a default profile and send shortcut (Enter or Shift+Enter), adjust run settings, attach files and images, and follow tools, subagents and approvals in real time. Cmd/Ctrl+Enter sends immediately when idle or queues until the current turn ends. Prompts, permission denials and AI titles follow the app language.",
+  "description": "ByTheWay brings the context of your main Paseo session into independent side chats, so you can explore ideas, compare approaches, and run tasks in parallel with different AI agents without interrupting the main conversation.",
   "license": "MIT",
   "repository": {
     "type": "git",

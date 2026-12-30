@@ -394,6 +394,11 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     [],
   );
 
+  const clearSentDraft = useCallback(() => {
+    setInput((current) => current === input ? "" : current);
+    for (const item of pendingAttachments) removePendingAttachment(item.id);
+  }, [input, pendingAttachments, removePendingAttachment]);
+
   const attachFiles = useCallback(() => {
     void (async () => {
       await addFiles(await pickFilesFromDialog());
@@ -445,6 +450,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     try {
       const result = await queueListRpc({ threadId: selected.id });
       setQueuedMessages(result.items);
+      return result.items;
     } catch {
       // Keep the last known queue while the daemon is briefly unavailable.
     }
@@ -573,13 +579,8 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
               clientRequestId,
               locale,
             });
-      setInput("");
+      clearSentDraft();
       pendingSendRef.current = null;
-      for (const item of pendingAttachments) {
-        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-      }
-      pendingAttachmentsRef.current = [];
-      setPendingAttachments([]);
       // 续聊已有 agent_update 增量更新；只有新线程/重建才需要全量刷新列表。
       if (!selected || selected.state !== "open" || ("created" in result && result.created)) {
         await refresh();
@@ -606,6 +607,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     profile,
     waitingForProfile,
     applyThreadConfig,
+    clearSentDraft,
     askRpc,
     rebuildRpc,
     agentId,
@@ -642,21 +644,18 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     try {
       await applyThreadConfig();
       const echoImages = await imageEchoFor(pendingAttachments);
-      await queueRpc({
+      const { id } = await queueRpc({
         threadId: selected.id,
         question,
         ...(attachments.length > 0 ? { attachments } : {}),
         ...(echoImages ? { echoImages } : {}),
         locale,
       });
-      setInput("");
-      for (const item of pendingAttachments) {
-        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      clearSentDraft();
+      const items = await refreshQueue();
+      if (items?.some((item) => item.id === id)) {
+        toast.show(t.sentQueueToast, { variant: "info" });
       }
-      pendingAttachmentsRef.current = [];
-      setPendingAttachments([]);
-      toast.show(t.sentQueueToast, { variant: "info" });
-      await refreshQueue();
     } catch (error) {
       setSendError(messageOf(error));
     } finally {
@@ -664,6 +663,7 @@ export function SidekickPanel({ theme, layout, host, agentId, navigation }: Plug
     }
   }, [
     applyThreadConfig,
+    clearSentDraft,
     input,
     pendingAttachments,
     queueRpc,

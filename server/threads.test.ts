@@ -15,6 +15,8 @@ const registryState = vi.hoisted(() => ({
 vi.mock("./registry", () => ({
   ensureLoaded: async () => {},
   getThread: (id: string) => registryState.threads.get(id),
+  findThreadByAgentId: (id: string) =>
+    [...registryState.threads.values()].find((thread) => thread.agentId === id),
   upsertThread: (record: any) => registryState.threads.set(record.id, record),
   removeThread: (id: string) => registryState.threads.delete(id),
   knownThreadIds: () => new Set(registryState.threads.keys()),
@@ -68,6 +70,8 @@ interface FakeState {
   echoes: unknown[];
   failSend: boolean;
   oldStatus: "idle" | "running";
+  runningAgents?: string[];
+  failArchive?: boolean;
   projectless?: boolean;
 }
 
@@ -129,6 +133,7 @@ function fakePaseo(state: FakeState, agentProfiles: unknown[] = []): PaseoApi {
     id,
     refresh: async () => state.projectless ? null : { agent: agentSnapshot(id, state.oldStatus) },
     archive: async () => {
+      if (state.failArchive) throw new Error("archive unavailable");
       state.archived.push(id);
       return { archivedAt: new Date().toISOString() };
     },
@@ -157,7 +162,9 @@ function fakePaseo(state: FakeState, agentProfiles: unknown[] = []): PaseoApi {
   });
   return {
     agents: {
-      list: async () => ({ entries: [] }),
+      list: async () => ({
+        entries: (state.runningAgents ?? []).map((id) => ({ agent: agentSnapshot(id, "running") })),
+      }),
       ref: (id: string | { id: string }) =>
         handle(typeof id === "string" ? id : id.id) as any,
     },
@@ -513,10 +520,11 @@ describe("askThread", () => {
     const paseo = fakePaseo(background);
     const list = vi.spyOn(paseo.agents, "list");
     const handle = vi.fn();
+    const addHook = vi.fn().mockReturnValue(() => {});
     const dispose = contribute({
       paseo,
       handle,
-      addHook: () => () => {},
+      addHook,
       registerSettings: () => ({
         read: async () => ({ status: "ready", values: { ...settings, aiTitles: true } }),
       }),
@@ -534,12 +542,28 @@ describe("askThread", () => {
       expect(foreground.sends).toBe(1);
       foreground.oldStatus = "running";
       await invoke(threadsCancel, { threadId });
+      const turnEnded = async (id: string) => {
+        for (const [name, handler] of addHook.mock.calls) {
+          if (name === "agent.turn.after") {
+            await handler({ agent: { id }, outcome: { kind: "completed" } }, { paseo: fakePaseo(foreground) });
+          }
+        }
+      };
+      await turnEnded("unrelated");
+      expect(background.archived).toEqual([]);
+      await turnEnded("created-2");
+      expect(background.archived).toEqual(["created-2"]);
+
+      await invoke(threadsCancel, { threadId });
+      background.failArchive = true;
+      await turnEnded("created-3");
+      background.failArchive = false;
       await vi.advanceTimersByTimeAsync(90_000);
 
-      expect(foreground.created).toHaveLength(2);
+      expect(foreground.created).toHaveLength(3);
       expect(background.helperRuns).toHaveLength(1);
       expect(list).toHaveBeenCalled();
-      expect(background.archived).toEqual(["created-2"]);
+      expect(background.archived).toEqual(["created-2", "created-3"]);
     } finally {
       dispose();
       sweep.mockRestore();
@@ -707,6 +731,74 @@ describe("askThread", () => {
     expect(result.position).toBe(1);
     expect(state.sends).toBe(1);
     expect(queued.list("t1")).toHaveLength(0);
+  });
+
+  it("dispatches only one of two simultaneous idle submissions per turn", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = resetState();
+    const client = fakePaseo(state);
+    const [first, second] = await Promise.all([
+      queueThread(client, settings, "t1", "first"),
+      queueThread(client, settings, "t1", "second"),
+    ]);
+    expect(state.sends).toBe(1);
+    expect(queued.list("t1").map((item) => item.id)).toEqual([second.id]);
+    expect(registryState.requestIds.has(`queue:${first.id}`)).toBe(true);
+    await flushQueuedThread(client, settings, "t1");
+    expect(state.sends).toBe(2);
+    expect(queued.list("t1")).toHaveLength(0);
+  });
+
+  it("rejects a new idle submission at the concurrency limit without leaving a duplicate", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = { ...resetState(), runningAgents: ["other"] };
+    const client = fakePaseo(state);
+    const limited = { ...settings, maxConcurrentTotal: 1 };
+    await expect(queueThread(client, limited, "t1", "first")).rejects.toThrow("concurrency-limit");
+    expect(state.sends).toBe(0);
+    expect(queued.list("t1")).toHaveLength(0);
+
+    state.runningAgents = [];
+    await queueThread(client, limited, "t1", "retry");
+    expect(state.sends).toBe(1);
+  });
+
+  it("keeps an older queued message when the limit rejects a new submission", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = { ...resetState(), runningAgents: ["other"] };
+    const client = fakePaseo(state);
+    const older = queued.enqueue("t1", "older");
+    await expect(queueThread(client, { ...settings, maxConcurrentTotal: 1 }, "t1", "new"))
+      .rejects.toThrow("concurrency-limit");
+    expect(queued.list("t1").map((item) => item.id)).toEqual([older.id]);
+  });
+
+  it("rejects both concurrent submissions if the side agent was archived", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    const state = { ...resetState(), projectless: true, archived: ["old"] };
+    const client = fakePaseo(state);
+    const results = await Promise.allSettled([
+      queueThread(client, settings, "t1", "first"),
+      queueThread(client, settings, "t1", "second"),
+    ]);
+    expect(results.map((result) => result.status)).toEqual(["rejected", "rejected"]);
+    expect(state.sends).toBe(0);
+    expect(queued.list("t1")).toHaveLength(0);
+  });
+
+  it("keeps the message queued if a turn starts during dispatch", async () => {
+    registryState.threads.set("t1", threadRecord({ id: "t1" }));
+    let reads = 0;
+    const state: FakeState = {
+      ...resetState(),
+      get oldStatus() {
+        return reads++ === 0 ? "idle" : "running";
+      },
+    };
+    const client = fakePaseo(state);
+    const item = await queueThread(client, { ...settings, busySendBehavior: "interrupt" }, "t1", "new");
+    expect(state.sends).toBe(0);
+    expect(queued.list("t1").map((entry) => entry.id)).toEqual([item.id]);
   });
 
   it("flushes plugin-queued messages one at a time", async () => {

@@ -1,7 +1,8 @@
 # ByTheWay
 
-Side chats for any Paseo agent session: ask questions or run small side tasks while the
-main session keeps working, and nothing is written to the main transcript.
+ByTheWay brings the context of your main Paseo session into independent side chats.
+Explore ideas with one agent, compare approaches with another, or run tasks in parallel.
+Each chat has its own input and history, so the main conversation continues uninterrupted.
 
 ## How it works
 
@@ -28,7 +29,7 @@ Each side thread runs in the main agent’s workspace, including workspaces with
   a queued message now, and use the Queue action while a side chat is running;
 - Press ⌘/Ctrl+Enter to queue a message. An idle side chat sends the first queued message
   immediately. A busy chat sends one message after each turn, without batching.
-  The queue lives in daemon memory only;
+  Only messages still waiting show a queue confirmation. The queue lives in daemon memory only;
 - Paseo child agents and provider-native subagents spawned by the active side agent are
   merged into a Subagent pill above the composer; the pill is hidden when there are none;
 - Images sent from the panel also append a small, right-aligned thumbnail bubble from the
@@ -205,11 +206,12 @@ You can scroll through messages between the tabs and the composer.
   thinking, and provider feature changes also apply in place through the host composer
   controls; the plugin refreshes the same subagent before sending. If any switch fails,
   the message is not sent and the panel shows why;
-- AI titles and the experimental cancel create a short-lived `background: true` helper
-  agent that archives itself when done. These helpers are hidden from tabs, default lists,
-  the parent subagent track, and notifications;
+- AI titles and experimental cancellation use short-lived background helpers. The plugin
+  archives them when they finish, with a 90-second fallback for cancellation. These helpers
+  are hidden from tabs, default lists, the parent subagent track and notifications;
 - Running side chats are limited by the configured total concurrency cap; requests beyond
-  it are rejected with a hint.
+  it are rejected with a hint. If the cap blocks an immediate send to an idle chat,
+  the message stays in the composer for retry, not in the queue.
 - Provider-native subagent details are owned by the Paseo main panel. Until the host exposes
   a provider-subagent deep link, clicking one of those rows opens the parent side thread first;
   Paseo child agents open directly.

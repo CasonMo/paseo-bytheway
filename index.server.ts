@@ -33,6 +33,7 @@ import {
   listThreads,
 } from "./server/registry";
 import {
+  archiveCancelHelper,
   archiveThread,
   askThread,
   cancelThread,
@@ -83,7 +84,7 @@ export default function contribute(server: ServerContext) {
   const disposeNotificationHooks = registerNotificationHooks(server, readSettings);
   const disposeQueueHook = server.addHook("agent.turn.after", async (event, { paseo }) => {
     const thread = findThreadByAgentId(event.agent.id);
-    if (!thread) return;
+    if (!thread) return archiveCancelHelper(server.paseo ?? paseo, event.agent.id);
     await flushQueuedThread(paseo, await readSettings(), thread.id);
   });
 
